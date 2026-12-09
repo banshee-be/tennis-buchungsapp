@@ -7,6 +7,7 @@ import { hashResetToken } from "@/lib/passwords";
 import { isMemberActionApplied } from "@/lib/member-actions";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/session";
+import { hasPermission } from "@/lib/permissions";
 
 const actions = ["approve", "reject", "pause", "resign", "reactivate", "archive", "invite", "password_reset"] as const;
 type MemberAction = (typeof actions)[number];
@@ -23,8 +24,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     const existing = await prisma.user.findUnique({ where: { id } });
     if (!existing) return jsonError("Mitglied wurde nicht gefunden.", 404);
+    if (hasPermission(existing.role, "admin.access") && !hasPermission(admin.role, "members.roles")) {
+      return jsonError("Du darfst Administratorkonten nicht verwalten.", 403);
+    }
     if (isMemberActionApplied(body.action, existing)) {
-      return NextResponse.json({ user: existing, alreadyApplied: true, emailStatus: "NOT_SENT" });
+      return NextResponse.json({ user: { ...existing, passwordHash: undefined }, alreadyApplied: true, emailStatus: "NOT_SENT" });
     }
 
     const now = new Date();
@@ -39,7 +43,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     let user = existing;
     if (body.action in updates) {
-      user = await prisma.user.update({ where: { id }, data: updates[body.action as keyof typeof updates] });
+      user = await prisma.user.update({
+        where: { id },
+        data: { ...updates[body.action as keyof typeof updates], sessionVersion: { increment: 1 } }
+      });
     }
 
     const emailKinds = {
@@ -100,6 +107,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       details: { reason: body.reason ?? null, before: existing.lifecycleStatus, after: user.lifecycleStatus, emailStatus },
       request
     });
-    return NextResponse.json({ user, emailStatus });
+    return NextResponse.json({ user: { ...user, passwordHash: undefined }, emailStatus });
   });
 }

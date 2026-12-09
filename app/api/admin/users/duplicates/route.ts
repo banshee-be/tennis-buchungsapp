@@ -6,7 +6,7 @@ import { requirePermission } from "@/lib/session";
 
 export async function GET() {
   return handleRoute(async () => {
-    await requirePermission("members.read");
+    await requirePermission("members.write");
     const users = await prisma.user.findMany({
       where: { archivedAt: null },
       select: { id: true, name: true, email: true, memberNumber: true, birthDate: true }

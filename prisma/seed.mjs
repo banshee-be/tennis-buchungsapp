@@ -47,7 +47,7 @@ async function main() {
   for (const email of adminEmails) {
     await prisma.user.upsert({
       where: { email },
-      update: { role: "ADMIN", membershipType: "MEMBER", membershipStatus: "VERIFIED" },
+      update: {},
       create: {
         email,
         name: "Admin",

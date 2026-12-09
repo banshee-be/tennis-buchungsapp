@@ -36,6 +36,8 @@ model User {
   emergencyContactName  String?
   emergencyContactPhone String?
   passwordHash     String?
+  sessionVersion   Int              @default(0)
+  selfRegisteredAt DateTime?
   role             String           @default("USER")
   isActive         Boolean          @default(true)
   membershipType   String           @default("EXTERNAL")

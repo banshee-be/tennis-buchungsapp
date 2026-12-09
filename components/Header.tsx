@@ -21,7 +21,6 @@ const emptyAuthForm = {
   name: "",
   email: "",
   password: "",
-  passwordConfirm: "",
   membershipType: "EXTERNAL" as "MEMBER" | "EXTERNAL",
   memberNumber: ""
 };
@@ -122,11 +121,9 @@ export function Header({ clubName }: { clubName: string }) {
       return;
     }
 
-    setUser(data.user);
     setAuthForm(emptyAuthForm);
     setMessage(data.message ?? "");
-    setAuthOpen(false);
-    window.dispatchEvent(new Event("session-changed"));
+    setAuthMode("login");
   }
 
   async function submitForgot(event: FormEvent<HTMLFormElement>) {
@@ -142,8 +139,9 @@ export function Header({ clubName }: { clubName: string }) {
     setMessage(data.message ?? "Falls ein Konto mit dieser E-Mail existiert, wurde ein Link zum Zurücksetzen gesendet.");
   }
 
-  async function logout() {
-    await fetch("/api/auth/logout", { method: "POST" });
+  async function logout(all = false) {
+    const response = await fetch(all ? "/api/auth/logout?all=1" : "/api/auth/logout", { method: "POST" });
+    if (!response.ok) return;
     setUser(null);
     setMenuOpen(false);
     window.dispatchEvent(new Event("session-changed"));
@@ -193,9 +191,10 @@ export function Header({ clubName }: { clubName: string }) {
                 {user.name}
                 <small>{membershipLabel(user)}</small>
               </span>
-              <button className="ghost-button" onClick={logout}>
+              <button className="ghost-button" onClick={() => logout()}>
                 Abmelden
               </button>
+              <button className="ghost-button" onClick={() => logout(true)}>Auf allen Geräten abmelden</button>
             </div>
           ) : (
             <button className="button secondary small" onClick={() => openAuth("login")}>
@@ -233,9 +232,10 @@ export function Header({ clubName }: { clubName: string }) {
                       {user.name}
                       <small>{membershipLabel(user)}</small>
                     </span>
-                    <button className="ghost-button" onClick={logout} type="button">
+                    <button className="ghost-button" onClick={() => logout()} type="button">
                       Abmelden
                     </button>
+                    <button className="ghost-button" onClick={() => logout(true)} type="button">Auf allen Geräten abmelden</button>
                   </>
                 ) : (
                   <button className="button primary full" onClick={() => openAuth("login")} type="button">
@@ -349,24 +349,7 @@ export function Header({ clubName }: { clubName: string }) {
                     />
                   </label>
                 ) : null}
-                <label>
-                  Passwort
-                  <input
-                    autoComplete="new-password"
-                    type="password"
-                    value={authForm.password}
-                    onChange={(event) => setAuthForm({ ...authForm, password: event.target.value })}
-                  />
-                </label>
-                <label>
-                  Passwort wiederholen
-                  <input
-                    autoComplete="new-password"
-                    type="password"
-                    value={authForm.passwordConfirm}
-                    onChange={(event) => setAuthForm({ ...authForm, passwordConfirm: event.target.value })}
-                  />
-                </label>
+                <p className="field-hint">Dein Passwort legst du über den Link in der Aktivierungs-E-Mail fest.</p>
                 {message ? <p className="form-error">{message}</p> : null}
                 <button className="button primary full" type="submit">
                   Registrieren

@@ -8,6 +8,9 @@ import { hasPermission } from "@/lib/permissions";
 export async function GET() {
   return handleRoute(async () => {
     const admin = await requirePermission("members.read");
+    const canManageMembers = hasPermission(admin.role, "members.write");
+    const canViewFinance = hasPermission(admin.role, "members.finance");
+    const canViewKeys = hasPermission(admin.role, "members.keys");
     const users = await prisma.user.findMany({
       orderBy: { createdAt: "desc" },
       select: {
@@ -128,21 +131,35 @@ export async function GET() {
     return NextResponse.json({
       users: users.map((user) => ({
         ...user,
-        annualFeeCents: hasPermission(admin.role, "members.finance") ? user.annualFeeCents : null,
-        contributions: hasPermission(admin.role, "members.finance") ? user.contributions : [],
-        workHourEntries: hasPermission(admin.role, "members.write") ? user.workHourEntries : [],
-        keyAssignments: hasPermission(admin.role, "members.keys") ? user.keyAssignments : [],
-        memberEmails: hasPermission(admin.role, "members.write") ? user.memberEmails : [],
+        phoneNumber: canManageMembers ? user.phoneNumber : null,
+        street: canManageMembers ? user.street : null,
+        addressAdditional: canManageMembers ? user.addressAdditional : null,
+        postalCode: canManageMembers ? user.postalCode : null,
+        city: canManageMembers ? user.city : null,
+        country: canManageMembers ? user.country : null,
+        emergencyContactName: canManageMembers ? user.emergencyContactName : null,
+        emergencyContactPhone: canManageMembers ? user.emergencyContactPhone : null,
+        resignationReason: canManageMembers ? user.resignationReason : null,
+        adminNote: canManageMembers ? user.adminNote : null,
+        contractNote: canManageMembers ? user.contractNote : null,
+        keyNote: canViewKeys ? user.keyNote : null,
+        keyType: canViewKeys ? user.keyType : "NONE",
+        hasKey: canViewKeys && user.hasKey,
+        annualFeeCents: canViewFinance ? user.annualFeeCents : null,
+        contributions: canViewFinance ? user.contributions : [],
+        workHourEntries: canManageMembers ? user.workHourEntries : [],
+        keyAssignments: canViewKeys ? user.keyAssignments : [],
+        memberEmails: canManageMembers ? user.memberEmails : [],
         hasAccount: Boolean(user.passwordHash),
         passwordHash: undefined,
         teamPlayers: user.teamPlayerLinks.map((link) => link.teamPlayer),
         bookingCount: user.bookings.length,
         contractStartDate: user.contractStartDate?.toISOString() ?? null,
         contractEndDate: user.contractEndDate?.toISOString() ?? null,
-        keyIssuedAt: user.keyIssuedAt?.toISOString() ?? null,
-        keyReturnedAt: user.keyReturnedAt?.toISOString() ?? null,
+        keyIssuedAt: canViewKeys ? user.keyIssuedAt?.toISOString() ?? null : null,
+        keyReturnedAt: canViewKeys ? user.keyReturnedAt?.toISOString() ?? null : null,
         lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
-        birthDate: user.birthDate?.toISOString() ?? null,
+        birthDate: canManageMembers ? user.birthDate?.toISOString() ?? null : null,
         joinedAt: user.joinedAt?.toISOString() ?? null,
         leftAt: user.leftAt?.toISOString() ?? null,
         resignationAt: user.resignationAt?.toISOString() ?? null,

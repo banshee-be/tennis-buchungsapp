@@ -108,6 +108,14 @@ export async function sendPasswordResetEmail({ email, resetUrl }: PasswordResetE
   });
 }
 
+export async function sendAccountActivationEmail(email: string, url: string) {
+  await sendEmail({
+    to: email,
+    subject: "Tennis-Konto aktivieren",
+    text: `Bestätige deine E-Mail-Adresse und lege dein Passwort fest: ${url}`
+  });
+}
+
 export async function sendMemberEmail({
   email,
   name,

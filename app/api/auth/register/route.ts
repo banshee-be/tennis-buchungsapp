@@ -1,99 +1,67 @@
+import { randomBytes } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
-import { sendAdminNewRegistrationEmail } from "@/lib/email";
+import { getPublicAppUrl, sendAccountActivationEmail } from "@/lib/email";
 import { jsonError } from "@/lib/http";
-import { hashPassword, isValidEmail, normalizeEmail, validatePassword } from "@/lib/passwords";
+import { hashResetToken, isValidEmail, normalizeEmail } from "@/lib/passwords";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
-import { createSession, isAdminEmail, toSessionUser } from "@/lib/session";
 
 type RegisterBody = {
   name?: string;
   email?: string;
-  password?: string;
-  passwordConfirm?: string;
   membershipType?: "MEMBER" | "EXTERNAL";
   memberNumber?: string;
 };
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as RegisterBody | null;
-  const name = body?.name?.trim() ?? "";
-  const email = body?.email ? normalizeEmail(body.email) : "";
-  const password = body?.password ?? "";
-  const passwordConfirm = body?.passwordConfirm ?? "";
+  const name = typeof body?.name === "string" ? body.name.trim() : "";
+  const email = typeof body?.email === "string" ? normalizeEmail(body.email) : "";
   const membershipType = body?.membershipType === "MEMBER" ? "MEMBER" : "EXTERNAL";
-  const memberNumber = membershipType === "MEMBER" ? body?.memberNumber?.trim() || null : null;
-  const rateLimit = await checkRateLimit(`register:${email || getClientIp(request)}`);
+  const memberNumber = membershipType === "MEMBER" && typeof body?.memberNumber === "string"
+    ? body.memberNumber.trim().slice(0, 64) || null
+    : null;
+  const rateLimit = await checkRateLimit(`register:ip:${getClientIp(request)}`, 15);
 
   if (rateLimit.limited) {
     return jsonError("Zu viele Versuche. Bitte später erneut versuchen.", 429);
   }
 
-  if (name.length < 2) {
+  if (name.length < 2 || name.length > 100) {
     return jsonError("Bitte geben Sie Ihren Namen ein.");
   }
 
-  if (!email || !isValidEmail(email)) {
+  if (email.length > 254 || !isValidEmail(email)) {
     return jsonError("Bitte geben Sie eine gültige E-Mail-Adresse ein.");
   }
 
-  const passwordError = validatePassword(password);
-  if (passwordError) {
-    return jsonError(passwordError);
+  const message = "Wenn eine neue Registrierung möglich ist, erhältst du einen Link per E-Mail. Für ein bereits vom Verein angelegtes Konto wende dich bitte an die Mitgliederverwaltung.";
+  if (await prisma.user.findUnique({ where: { email }, select: { id: true } })) {
+    return NextResponse.json({ message });
   }
-
-  if (password !== passwordConfirm) {
-    return jsonError("Die Passwörter stimmen nicht überein.");
-  }
-
-  const existing = await prisma.user.findUnique({ where: { email } });
-  const isNewRegistration = !existing;
-
-  if (existing?.passwordHash) {
-    return jsonError("Diese E-Mail-Adresse ist bereits registriert.", 409);
-  }
-
-  const passwordHash = await hashPassword(password);
-  const role = isAdminEmail(email) ? "ADMIN" : "USER";
-  const membershipStatus = membershipType === "MEMBER" ? "PENDING" : "VERIFIED";
-
-  const user = existing
-    ? await prisma.user.update({
-        where: { email },
-        data: {
-          name,
-          passwordHash,
-          role: existing.role,
-          membershipType: existing.membershipType,
-          membershipStatus: existing.membershipStatus,
-          memberNumber: existing.memberNumber
+  const token = randomBytes(32).toString("base64url");
+  try {
+    await prisma.user.create({
+      data: {
+        name, email, membershipType, memberNumber, selfRegisteredAt: new Date(),
+        membershipStatus: membershipType === "MEMBER" ? "PENDING" : "VERIFIED",
+        resetTokens: {
+          create: {
+            tokenHash: hashResetToken(token),
+            expiresAt: new Date(Date.now() + 60 * 60_000)
+          }
         }
-      })
-    : await prisma.user.create({
-        data: {
-          name,
-          email,
-          passwordHash,
-          role,
-          membershipType,
-          membershipStatus,
-          memberNumber
-        }
-      });
-
-  await createSession(user);
-
-  if (isNewRegistration) {
-    sendAdminNewRegistrationEmail(user).catch((error: unknown) => {
-      console.error("Admin-Benachrichtigung zur Registrierung konnte nicht gesendet werden.", error);
+      }
     });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return NextResponse.json({ message });
+    }
+    throw error;
   }
-
-  return NextResponse.json({
-    user: toSessionUser(user),
-    message:
-      membershipType === "MEMBER"
-        ? "Dein Mitgliedsstatus wird vom Verein geprüft."
-        : "Gastspieler können kostenpflichtige Plätze buchen."
+  await sendAccountActivationEmail(email, `${getPublicAppUrl()}/passwort-zuruecksetzen?token=${token}`).catch(() => {
+    console.error("Aktivierungsmail konnte nicht versendet werden.");
   });
+  return NextResponse.json({ message });
 }

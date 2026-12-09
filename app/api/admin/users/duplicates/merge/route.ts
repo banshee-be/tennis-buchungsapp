@@ -73,6 +73,7 @@ export async function POST(request: NextRequest) {
           emergencyContactName: null,
           emergencyContactPhone: null,
           passwordHash: null,
+          sessionVersion: { increment: 1 },
           memberNumber: null,
           role: "USER",
           isActive: false,
@@ -93,6 +94,6 @@ export async function POST(request: NextRequest) {
       details: { sourceUserId: source.id, targetUserId: target.id },
       request
     });
-    return NextResponse.json({ user: merged });
+    return NextResponse.json({ user: { ...merged, passwordHash: undefined } });
   });
 }

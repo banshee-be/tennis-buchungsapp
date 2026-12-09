@@ -1,0 +1,3 @@
+ALTER TABLE "User"
+ADD COLUMN "sessionVersion" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN "selfRegisteredAt" TIMESTAMP(3);

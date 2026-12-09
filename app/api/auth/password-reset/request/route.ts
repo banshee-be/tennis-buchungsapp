@@ -4,25 +4,25 @@ import { getPublicAppUrl, sendPasswordResetEmail } from "@/lib/email";
 import { isValidEmail, normalizeEmail, hashResetToken } from "@/lib/passwords";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { isAccountActive } from "@/lib/session";
 
 const NEUTRAL_MESSAGE = "Falls ein Konto mit dieser E-Mail existiert, wurde ein Link zum Zurücksetzen gesendet.";
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as { email?: string } | null;
-  const email = body?.email ? normalizeEmail(body.email) : "";
-  const rateLimit = await checkRateLimit(`password-reset-request:${email || getClientIp(request)}`);
+  const email = typeof body?.email === "string" ? normalizeEmail(body.email) : "";
+  const ipLimit = await checkRateLimit(`password-reset-request:ip:${getClientIp(request)}`, 15);
+  if (ipLimit.limited) return NextResponse.json({ message: NEUTRAL_MESSAGE });
+  if (email.length > 254 || !isValidEmail(email)) return NextResponse.json({ message: NEUTRAL_MESSAGE });
+  const rateLimit = await checkRateLimit(`password-reset-request:email:${email}`);
 
   if (rateLimit.limited) {
     return NextResponse.json({ error: "Zu viele Versuche. Bitte später erneut versuchen." }, { status: 429 });
   }
 
-  if (!email || !isValidEmail(email)) {
-    return NextResponse.json({ message: NEUTRAL_MESSAGE });
-  }
-
   const user = await prisma.user.findUnique({ where: { email } });
 
-  if (user) {
+  if (user && isAccountActive(user) && (user.passwordHash || user.selfRegisteredAt)) {
     const token = randomBytes(32).toString("base64url");
     const resetUrl = `${getPublicAppUrl()}/passwort-zuruecksetzen?token=${token}`;
 
@@ -34,7 +34,9 @@ export async function POST(request: NextRequest) {
       }
     });
 
-    await sendPasswordResetEmail({ email, resetUrl });
+    await sendPasswordResetEmail({ email, resetUrl }).catch(() => {
+      console.error("Passwort-Mail konnte nicht versendet werden.");
+    });
   }
 
   return NextResponse.json({ message: NEUTRAL_MESSAGE });

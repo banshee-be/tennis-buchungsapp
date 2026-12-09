@@ -6,6 +6,10 @@ import { hasPermission, normalizeRole, permissionsForRole, type AppRole, type Pe
 
 const COOKIE_NAME = "tennis_session";
 
+export function isAccountActive(user: Pick<User, "isActive" | "lifecycleStatus" | "archivedAt">) {
+  return user.isActive && user.lifecycleStatus === "ACTIVE" && !user.archivedAt;
+}
+
 export type UserRole = AppRole;
 export type MembershipType = "MEMBER" | "EXTERNAL";
 export type MembershipStatus = "PENDING" | "VERIFIED" | "REJECTED";
@@ -62,9 +66,16 @@ export function toSessionUser(
 }
 
 export async function createSession(
-  user: Pick<User, "id" | "name" | "email" | "role" | "membershipType" | "membershipStatus" | "memberNumber">
+  user: Pick<User, "id" | "role" | "sessionVersion">
 ) {
-  const payload = Buffer.from(JSON.stringify(toSessionUser(user))).toString("base64url");
+  const maxAge = hasPermission(user.role, "admin.access") ? 12 * 60 * 60 : 14 * 24 * 60 * 60;
+  const issuedAt = Math.floor(Date.now() / 1000);
+  const payload = Buffer.from(JSON.stringify({
+    id: user.id,
+    version: user.sessionVersion,
+    issuedAt,
+    expiresAt: issuedAt + maxAge
+  })).toString("base64url");
   const token = `${payload}.${sign(payload)}`;
   const cookieStore = await cookies();
   const embeddedCookieMode = process.env.EMBEDDED_COOKIE_MODE === "true";
@@ -74,7 +85,7 @@ export async function createSession(
     sameSite: embeddedCookieMode ? "none" : "lax",
     secure: process.env.NODE_ENV === "production" || embeddedCookieMode,
     path: "/",
-    maxAge: hasPermission(user.role, "admin.access") ? 60 * 60 * 12 : 60 * 60 * 24 * 30
+    maxAge
   });
 }
 
@@ -97,11 +108,20 @@ export async function readSession(): Promise<SessionUser | null> {
     return null;
   }
 
+  let claims: { id?: string; version?: number; expiresAt?: number } | null;
   try {
-    return JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as SessionUser;
+    claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
   } catch {
     return null;
   }
+  if (!claims || typeof claims.id !== "string" || !Number.isInteger(claims.version) ||
+      typeof claims.expiresAt !== "number" || claims.expiresAt <= Math.floor(Date.now() / 1000)) {
+    return null;
+  }
+  const user = await prisma.user.findUnique({ where: { id: claims.id } });
+  return user && user.passwordHash && isAccountActive(user) && user.sessionVersion === claims.version
+    ? toSessionUser(user)
+    : null;
 }
 
 export async function requireSession() {
@@ -116,13 +136,11 @@ export async function requireSession() {
 
 export async function requireAdmin() {
   const session = await requireSession();
-  const user = await prisma.user.findUnique({ where: { id: session.id } });
-
-  if (!user || !hasPermission(user.role, "admin.access")) {
+  if (!hasPermission(session.role, "admin.access")) {
     throw new Response("Kein Zugriff auf den Admin-Bereich", { status: 403 });
   }
 
-  return toSessionUser(user);
+  return session;
 }
 
 export async function requirePermission(permission: Permission) {
@@ -131,15 +149,6 @@ export async function requirePermission(permission: Permission) {
     throw new Response("Keine Berechtigung für diese Aktion", { status: 403 });
   }
   return admin;
-}
-
-export function isAdminEmail(email: string) {
-  const configured = process.env.ADMIN_EMAILS ?? "";
-  return configured
-    .split(",")
-    .map((entry) => entry.trim().toLowerCase())
-    .filter(Boolean)
-    .includes(email.trim().toLowerCase());
 }
 
 export function isVerifiedMember(user: Pick<User, "membershipType" | "membershipStatus"> | SessionUser | null | undefined) {

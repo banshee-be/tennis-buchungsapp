@@ -94,6 +94,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     if (!existing) {
       return jsonError("Nutzer wurde nicht gefunden.", 404);
     }
+    if (hasPermission(existing.role, "admin.access") && !hasPermission(admin.role, "members.roles")) {
+      return jsonError("Du darfst Administratorkonten nicht verwalten.", 403);
+    }
 
     if (body.role && !hasPermission(admin.role, "members.roles")) {
       return jsonError("Du darfst keine Rollen ändern.", 403);
@@ -108,8 +111,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       return jsonError("Du darfst keine Mannschaftszuordnungen ändern.", 403);
     }
 
-    if (id === admin.id && body.role === "USER") {
-      return jsonError("Du kannst dir nicht selbst die Adminrechte entziehen.");
+    if (id === admin.id && (body.isActive === false || (body.lifecycleStatus && body.lifecycleStatus !== "ACTIVE") ||
+      (body.role && !hasPermission(body.role, "members.roles")))) {
+      return jsonError("Du kannst dein eigenes Administratorkonto nicht sperren oder herabstufen.");
     }
 
     if (hasPermission(existing.role, "members.roles") && body.role && !hasPermission(normalizeRole(body.role), "members.roles")) {
@@ -154,7 +158,10 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
         keyNote: body.keyNote === null ? null : body.keyNote?.trim() || undefined,
         adminNote: body.adminNote === null ? null : body.adminNote?.trim() || undefined,
         isActive: body.isActive,
-        role: body.role
+        role: body.role,
+        sessionVersion: body.role !== undefined || body.isActive !== undefined || body.lifecycleStatus !== undefined
+          ? { increment: 1 }
+          : undefined
       }});
 
       if (body.teamPlayerIds) {
@@ -182,7 +189,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       request
     });
 
-    return NextResponse.json({ user });
+    return NextResponse.json({ user: { ...user, passwordHash: undefined } });
   });
 }
 
@@ -192,11 +199,16 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
     if (!hasPermission(admin.role, "members.write")) return jsonError("Du darfst Mitglieder nicht archivieren.", 403);
     const { id } = await context.params;
     if (id === admin.id) return jsonError("Du kannst dein eigenes Konto nicht archivieren.");
+    const existing = await prisma.user.findUnique({ where: { id }, select: { role: true } });
+    if (!existing) return jsonError("Mitglied wurde nicht gefunden.", 404);
+    if (hasPermission(existing.role, "admin.access") && !hasPermission(admin.role, "members.roles")) {
+      return jsonError("Du darfst Administratorkonten nicht archivieren.", 403);
+    }
     const user = await prisma.user.update({
       where: { id },
-      data: { archivedAt: new Date(), lifecycleStatus: "ARCHIVED", isActive: false }
+      data: { archivedAt: new Date(), lifecycleStatus: "ARCHIVED", isActive: false, sessionVersion: { increment: 1 } }
     });
     await writeAuditLog({ actorUserId: admin.id, action: "MEMBER_ARCHIVED", entityType: "User", entityId: id, request });
-    return NextResponse.json({ user });
+    return NextResponse.json({ user: { ...user, passwordHash: undefined } });
   });
 }

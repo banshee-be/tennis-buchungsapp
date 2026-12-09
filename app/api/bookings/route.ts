@@ -13,7 +13,7 @@ import { createBookingCode } from "@/lib/guest-bookings";
 import { createCheckoutForBooking } from "@/lib/payments";
 import { prisma } from "@/lib/prisma";
 import { calculateAmountCents, getSettings } from "@/lib/settings";
-import { isVerifiedMember, requireSession } from "@/lib/session";
+import { isAccountActive, isVerifiedMember, requireSession } from "@/lib/session";
 import { parseBookingInput } from "@/lib/time";
 import { hasPermission } from "@/lib/permissions";
 
@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
     );
     const user = await prisma.user.findUnique({ where: { id: session.id } });
 
-    if (!user) {
+    if (!user || !isAccountActive(user)) {
       return jsonError("Bitte melden Sie sich erneut an.", 401);
     }
 

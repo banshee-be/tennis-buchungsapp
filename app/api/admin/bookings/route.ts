@@ -10,7 +10,7 @@ import {
 import { handleRoute, jsonError } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { calculateAmountCents, getSettings } from "@/lib/settings";
-import { isAdminEmail, requirePermission } from "@/lib/session";
+import { requirePermission } from "@/lib/session";
 import { parseBookingInput } from "@/lib/time";
 
 export async function GET() {
@@ -70,18 +70,13 @@ export async function POST(request: NextRequest) {
 
         const user = await tx.user.upsert({
           where: { email },
-          update: {
-            name: body.name!.trim(),
-            membershipType,
-            membershipStatus: "VERIFIED",
-            role: isAdminEmail(email) ? "ADMIN" : undefined
-          },
+          update: {},
           create: {
             name: body.name!.trim(),
             email,
             membershipType,
             membershipStatus: "VERIFIED",
-            role: isAdminEmail(email) ? "ADMIN" : "USER"
+            role: "USER"
           }
         });
 

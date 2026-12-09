@@ -3,6 +3,13 @@
 Projekt: TV Europabad Marbach / Tennisanlage Marburg-Marbach  
 Bestehende Website: https://tveuropabad-marbach.de
 
+## Anmeldung und getrennte Umgebungen
+
+- Vor dem Deployment dieser Version `npx prisma migrate deploy` gegen die jeweilige Datenbank ausführen. Nach dem Wechsel müssen sich bisher angemeldete Benutzer erneut anmelden.
+- Bereits angelegte Konten ohne Passwort im Adminbereich über **Einladen** aktivieren. Neue Selbstregistrierungen erhalten einen Link zum Bestätigen der E-Mail und Festlegen des Passworts. Prüfe für bestehende Administratorkonten vor der Freigabe den vorgesehenen Zugang und die letzten Anmeldungen im Audit-Protokoll.
+- In Vercel `DATABASE_URL`, `AUTH_SECRET` und `CRON_SECRET` jeweils separat für Preview und Produktion hinterlegen. Preview benötigt eine eigene Datenbank ohne reale Mitgliederdaten. Wenn der Gast-Checkout in Preview getestet wird, dafür ausschließlich separate PayPal-Sandbox-Werte und einen Preview-Webhook einsetzen. E-Mails in Preview ausschließlich über eine isolierte Testkonfiguration versenden.
+- Bei gewünschter Einbettung die erlaubte HTTPS-Herkunft der Vereinsseite, etwa `https://tveuropabad-marbach.de`, als `EMBEDDED_PARENT_ORIGIN` hinterlegen. Für Drittanbieter-Cookies gelten weiterhin die Einschränkungen des jeweiligen Browsers.
+
 ## Kurzentscheidung
 
 **Empfohlene Variante: Variante B - separate Buchungsapp auf einer Subdomain**

@@ -3,6 +3,7 @@ import type { CsvImportUser } from "@/lib/admin-user-csv";
 import { handleRoute, jsonError } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/session";
+import { hasPermission } from "@/lib/permissions";
 
 function dateOrNull(value?: string | null) {
   if (!value) {
@@ -17,8 +18,8 @@ export async function POST(request: NextRequest) {
     await requirePermission("members.write");
     const body = (await request.json().catch(() => null)) as { rows?: CsvImportUser[] } | null;
 
-    if (!body?.rows?.length) {
-      return jsonError("Keine Importzeilen vorhanden.");
+    if (!Array.isArray(body?.rows) || !body.rows.length || body.rows.length > 500) {
+      return jsonError("Der Import muss zwischen 1 und 500 Zeilen enthalten.");
     }
 
     let created = 0;
@@ -34,12 +35,10 @@ export async function POST(request: NextRequest) {
 
         const data = {
           name: row.name,
-          email: row.email || `${row.memberNumber}@import.local`,
           phoneNumber: row.phoneNumber,
           memberNumber: row.memberNumber,
           membershipType: row.membershipType,
           membershipStatus: row.membershipType === "EXTERNAL" ? "VERIFIED" : row.membershipStatus,
-          role: row.role === "ADMIN" ? "USER" : row.role,
           contractType: row.contractType,
           contractStartDate: dateOrNull(row.contractStartDate),
           contractEndDate: dateOrNull(row.contractEndDate),
@@ -52,10 +51,15 @@ export async function POST(request: NextRequest) {
         };
 
         if (existing) {
-          await tx.user.update({ where: { id: existing.id }, data });
-          updated += 1;
+          if (hasPermission(existing.role, "admin.access")) continue;
+          const result = await tx.user.updateMany({ where: { id: existing.id, role: "USER" }, data });
+          updated += result.count;
         } else {
-          await tx.user.create({ data });
+          await tx.user.create({ data: {
+            ...data,
+            email: row.email?.trim().toLowerCase() || `${row.memberNumber}@import.local`,
+            role: "USER"
+          } });
           created += 1;
         }
       }

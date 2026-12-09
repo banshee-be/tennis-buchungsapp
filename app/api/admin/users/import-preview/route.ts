@@ -13,6 +13,7 @@ export async function POST(request: NextRequest) {
     if (!(file instanceof File)) {
       return jsonError("CSV-Datei fehlt.");
     }
+    if (file.size > 512 * 1024) return jsonError("Die CSV-Datei darf höchstens 512 KB groß sein.", 413);
 
     const existingUsers = await prisma.user.findMany({ select: { email: true, memberNumber: true } });
     const existingKeys = new Set(

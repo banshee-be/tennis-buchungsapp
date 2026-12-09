@@ -12,6 +12,9 @@ export function isValidEmail(email: string) {
 }
 
 export function validatePassword(password: string) {
+  if (Buffer.byteLength(password, "utf8") > 72) {
+    return "Das Passwort ist zu lang.";
+  }
   if (password.length < 8) {
     return "Das Passwort muss mindestens 8 Zeichen lang sein.";
   }

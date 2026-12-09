@@ -3,6 +3,7 @@ import { toCsv } from "@/lib/admin-user-csv";
 import { handleRoute } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { requirePermission } from "@/lib/session";
+import { hasPermission } from "@/lib/permissions";
 
 const contractLabels: Record<string, string> = {
   FULL_MEMBER: "Vollmitglied",
@@ -21,7 +22,10 @@ const keyLabels: Record<string, string> = {
 
 export async function GET() {
   return handleRoute(async () => {
-    await requirePermission("members.export");
+    const admin = await requirePermission("members.export");
+    const canManageMembers = hasPermission(admin.role, "members.write");
+    const canViewFinance = hasPermission(admin.role, "members.finance");
+    const canViewKeys = hasPermission(admin.role, "members.keys");
     const users = await prisma.user.findMany({
       orderBy: { name: "asc" },
       include: {
@@ -81,33 +85,33 @@ export async function GET() {
         return [
         user.name,
         user.email,
-        user.phoneNumber ?? "",
-        user.birthDate?.toISOString().slice(0, 10) ?? "",
-        user.street ?? "",
-        user.addressAdditional ?? "",
-        user.postalCode ?? "",
-        user.city ?? "",
-        user.country,
-        user.emergencyContactName ?? "",
-        user.emergencyContactPhone ?? "",
+        canManageMembers ? user.phoneNumber ?? "" : "",
+        canManageMembers ? user.birthDate?.toISOString().slice(0, 10) ?? "" : "",
+        canManageMembers ? user.street ?? "" : "",
+        canManageMembers ? user.addressAdditional ?? "" : "",
+        canManageMembers ? user.postalCode ?? "" : "",
+        canManageMembers ? user.city ?? "" : "",
+        canManageMembers ? user.country : "",
+        canManageMembers ? user.emergencyContactName ?? "" : "",
+        canManageMembers ? user.emergencyContactPhone ?? "" : "",
         user.memberNumber ?? "",
         user.membershipType === "MEMBER" ? "Mitglied" : "Gastspieler",
         user.membershipStatus,
         user.lifecycleStatus,
         user.joinedAt?.toISOString().slice(0, 10) ?? "",
         user.leftAt?.toISOString().slice(0, 10) ?? "",
-        user.resignationReason ?? "",
+        canManageMembers ? user.resignationReason ?? "" : "",
         user.role,
         contractLabels[user.contractType],
-        user.annualFeeCents === null || user.annualFeeCents === undefined ? "" : String(user.annualFeeCents / 100),
+        canViewFinance && user.annualFeeCents !== null ? String(user.annualFeeCents / 100) : "",
         user.workHoursRequired ?? "",
         user.workHoursDone,
         user.contractStartDate?.toISOString().slice(0, 10) ?? "",
         user.contractEndDate?.toISOString().slice(0, 10) ?? "",
-        user.hasKey ? "Mit Schlüssel" : "Ohne Schlüssel",
-        keyLabels[user.keyType],
-        user.keyIssuedAt?.toISOString().slice(0, 10) ?? "",
-        user.keyReturnedAt?.toISOString().slice(0, 10) ?? "",
+        canViewKeys ? (user.hasKey ? "Mit Schlüssel" : "Ohne Schlüssel") : "",
+        canViewKeys ? keyLabels[user.keyType] : "",
+        canViewKeys ? user.keyIssuedAt?.toISOString().slice(0, 10) ?? "" : "",
+        canViewKeys ? user.keyReturnedAt?.toISOString().slice(0, 10) ?? "" : "",
         Array.from(new Set(linkedPlayers.map((player) => player.team.name))).join("; "),
         linkedPlayers.map((player) => player.fullName).join("; "),
         linkedPlayers.map((player) => `${player.team.name}: ${player.nuLigaId ?? ""}`).filter((value) => !value.endsWith(": ")).join("; "),
@@ -124,6 +128,7 @@ export async function GET() {
     const date = new Date().toISOString().slice(0, 10);
     return new NextResponse(csv, {
       headers: {
+        "cache-control": "private, no-store",
         "content-type": "text/csv; charset=utf-8",
         "content-disposition": `attachment; filename="mitglieder-tv-europabad-marbach-${date}.csv"`
       }

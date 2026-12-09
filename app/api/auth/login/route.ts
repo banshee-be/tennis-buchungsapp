@@ -3,14 +3,18 @@ import { jsonError } from "@/lib/http";
 import { isValidEmail, normalizeEmail, verifyPassword } from "@/lib/passwords";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, clearRateLimit, getClientIp, getRateLimitStatus } from "@/lib/rate-limit";
-import { createSession, toSessionUser } from "@/lib/session";
+import { createSession, isAccountActive, toSessionUser } from "@/lib/session";
 import { writeAuditLog } from "@/lib/audit";
 
 export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as { email?: string; password?: string } | null;
-  const email = body?.email ? normalizeEmail(body.email) : "";
-  const password = body?.password ?? "";
-  const rateLimitKey = `login:${email || getClientIp(request)}`;
+  const email = typeof body?.email === "string" ? normalizeEmail(body.email) : "";
+  const password = typeof body?.password === "string" ? body.password : "";
+  const ip = getClientIp(request);
+  const rateLimitKey = `login:pair:${ip}:${email.slice(0, 254)}`;
+  const ipKey = `login:ip:${ip}`;
+  const ipLimit = await checkRateLimit(ipKey, 40);
+  if (ipLimit.limited) return jsonError("Zu viele Anmeldeversuche. Bitte später erneut versuchen.", 429);
   const rateLimit = await getRateLimitStatus(rateLimitKey);
 
   if (rateLimit.limited) {
@@ -18,13 +22,13 @@ export async function POST(request: NextRequest) {
     return jsonError(`Zu viele Fehlversuche. Bitte in etwa ${retryMinutes} Minuten erneut versuchen oder „Passwort vergessen“ verwenden.`, 429);
   }
 
-  if (!email || !isValidEmail(email) || !password) {
+  if (!email || email.length > 254 || !isValidEmail(email) || !password) {
     return jsonError("Bitte geben Sie eine gültige E-Mail-Adresse ein.");
   }
 
   const user = await prisma.user.findUnique({ where: { email } });
 
-  if (!user?.passwordHash || !(await verifyPassword(password, user.passwordHash))) {
+  if (!user?.passwordHash || !isAccountActive(user) || !(await verifyPassword(password, user.passwordHash))) {
     const failedAttempts = await checkRateLimit(rateLimitKey);
     if (failedAttempts.limited) {
       return jsonError("Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen oder „Passwort vergessen“ verwenden.", 429);
