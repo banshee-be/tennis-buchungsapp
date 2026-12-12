@@ -1,4 +1,5 @@
 "use client";
+import { LeagueResults } from "@/components/LeagueResults";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -168,7 +169,8 @@ export default function HomePage() {
           return (
             <section key={kind}>
               <h2>{label}</h2>
-              {items?.length ? (
+              {kind === "Ergebnis" && <LeagueResults compact />}
+              {kind === "Ergebnis" && !items?.length ? null : items?.length ? (
                 items.map((p) => (
                   <article key={p.id}>
                     {p.starts && <small>{stamp(p.starts)} Uhr</small>}

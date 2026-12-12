@@ -1,4 +1,5 @@
 "use client";
+import {LeagueResults} from "@/components/LeagueResults";
 import {
   useEffect,
   useState,
@@ -777,6 +778,7 @@ export function ClubPortal() {
         )}
         {tab === "Termine" && (
           <>
+            {section("Mannschaftsergebnisse",<LeagueResults/>)}
             {section(
               "Vereinskalender",
               list(

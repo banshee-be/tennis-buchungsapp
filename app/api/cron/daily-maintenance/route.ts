@@ -1,3 +1,4 @@
+import { leagueFeed } from "@/lib/league-feed";
 import { runDailyMaintenance } from "@/lib/maintenance";
 
 export const maxDuration = 60;
@@ -8,6 +9,11 @@ export async function GET(request: Request) {
     return Response.json({ error: "Nicht autorisiert." }, { status: 401 });
   }
 
-  const result = await runDailyMaintenance();
-  return Response.json({ ok: true, ...result });
+  const [result, nuLigaResults] = await Promise.all([
+    runDailyMaintenance(),
+    leagueFeed()
+      .then((feed) => feed.scores.length)
+      .catch(() => null),
+  ]);
+  return Response.json({ ok: true, nuLigaResults, ...result });
 }

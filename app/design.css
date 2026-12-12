@@ -503,3 +503,48 @@ body {
     max-height: calc(100dvh - 148px);
   }
 }
+.league-feed {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0;
+}
+.league-feed .scorecard {
+  display: grid;
+  gap: 4px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  font-size: 0.92rem;
+  color: var(--text);
+  font-weight: 550;
+}
+.league-feed .scorecard:hover {
+  background: #f3f8f3;
+  text-decoration: none;
+}
+.league-feed .scorecard span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.league-feed .scorecard b {
+  background: #e2f2e7;
+  border-radius: 7px;
+  min-width: 28px;
+  padding: 3px;
+  color: var(--green-dark);
+  text-align: center;
+}
+.league-feed small {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.79rem;
+}
+.league-feed button {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--green-dark);
+  color: white;
+  font-weight: 650;
+}
