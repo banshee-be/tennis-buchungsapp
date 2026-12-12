@@ -7,8 +7,18 @@ Bestehende Website: https://tveuropabad-marbach.de
 
 - Vor dem Deployment dieser Version `npx prisma migrate deploy` gegen die jeweilige Datenbank ausführen. Nach dem Wechsel müssen sich bisher angemeldete Benutzer erneut anmelden.
 - Bereits angelegte Konten ohne Passwort im Adminbereich über **Einladen** aktivieren. Neue Selbstregistrierungen erhalten einen Link zum Bestätigen der E-Mail und Festlegen des Passworts. Prüfe für bestehende Administratorkonten vor der Freigabe den vorgesehenen Zugang und die letzten Anmeldungen im Audit-Protokoll.
-- In Vercel `DATABASE_URL`, `AUTH_SECRET` und `CRON_SECRET` jeweils separat für Preview und Produktion hinterlegen. Preview benötigt eine eigene Datenbank ohne reale Mitgliederdaten. Wenn der Gast-Checkout in Preview getestet wird, dafür ausschließlich separate PayPal-Sandbox-Werte und einen Preview-Webhook einsetzen. E-Mails in Preview ausschließlich über eine isolierte Testkonfiguration versenden.
+- In Vercel `AUTH_SECRET` und `CRON_SECRET` jeweils separat für Preview und Produktion hinterlegen. Preview benötigt eine eigene Datenbank ohne reale Mitgliederdaten. Wenn der Gast-Checkout in Preview getestet wird, dafür ausschließlich separate PayPal-Sandbox-Werte und einen Preview-Webhook einsetzen. Der Mailversand ist in Preview deaktiviert.
 - Bei gewünschter Einbettung die erlaubte HTTPS-Herkunft der Vereinsseite, etwa `https://tveuropabad-marbach.de`, als `EMBEDDED_PARENT_ORIGIN` hinterlegen. Für Drittanbieter-Cookies gelten weiterhin die Einschränkungen des jeweiligen Browsers.
+
+## Vereinsportal
+
+1. Vor dem Rollout `npm ci`, `npm test`, `npm run build` und `npm run test:club` ausführen. Der letzte Test startet ein privates PostgreSQL-Testsystem auf Port 55478 und die gebaute App auf 38319. Anschließend die neue Migration nach gesicherter Wiederherstellung auf der Zielumgebung mit `npx prisma migrate deploy` anwenden.
+2. Preview benötigt eine eigenständige Datenbank mit synthetischen Daten. `PREVIEW_DATABASE_URL` dafür nur in Preview setzen. Für Migrationen in dieser Umgebung die gleiche Testdatenbank als Prozessvariable DATABASE_URL an Prisma übergeben. Die Produktionszugänge aus den Preview-Zielen entfernen. E-Mail-Versand ist in Preview deaktiviert.
+3. `APP_URL` und `NEXT_PUBLIC_APP_URL` auf dieselbe kanonische HTTPS-Domain setzen. Admins unter „Mein Verein → Profil“ je zwei Passkeys einrichten. Ersten und zweiten Zugang einzeln testen. Nach der ersten Registrierung verlangt der Admin-Login Passwort und Passkey. Andere Mitglieder können Passkeys als Alternative verwenden.
+4. Web-Push mit einem eigenen VAPID-Schlüsselpaar pro Umgebung konfigurieren. Nur den öffentlichen Schlüssel unter NEXT_PUBLIC_VAPID_KEY eintragen. VAPID_PRIVATE_KEY als Geheimnis, VAPID_CONTACT als mailto-Adresse hinterlegen. Den Empfang auf eigenen Geräten testen.
+5. CLUB_AUTO_BLOCKS aktiviert die Stapelerstellung aus vorgeschlagenen Heimspielen im täglichen Lauf. CLUB_DUES_REMINDERS aktiviert monatliche Erinnerungen bei überfälligen offenen Beiträgen. Vor dem Einschalten Zuordnungen, Beitragsstatus und Absender prüfen.
+6. Für unabhängige Sicherungen auf einem privaten Backup-Host PostgreSQL-18-Client und Docker bereitstellen. PGSERVICEFILE als Pfad zu einer nur für das Backup-Konto lesbaren PostgreSQL-Service-Datei (Modus 0600, Abschnitt [verein_backup] mit host, port, dbname, user, password und sslmode=verify-full für den direkten Datenbankzugang), BACKUP_DIRECTORY als verschlüsseltes externes Laufwerk konfigurieren. `bash scripts/verified-backup.sh` dort täglich per Zeitplan ausführen. Der isolierte Wiederherstellungstest veröffentlicht keinen Datenbankport. Nur erfolgreich geprüfte Dateien tragen die Endung .verified.dump. Fehler überwachen und eine Aufbewahrungsfrist für das Laufwerk festlegen.
+7. SEPA-Einzellastschriften für deutsche Konten werden ausschließlich im Browser als XML erstellt. Vor Verwendung Mandat, Gläubiger-ID, Fälligkeit, Bankformat und Doppeleinreichung prüfen. Der Export bucht keine Zahlung.
 
 ## Kurzentscheidung
 
@@ -189,7 +199,7 @@ In Vercel:
 DATABASE_URL=postgresql://USER:PASSWORD@HOST/neondb?sslmode=require
 ```
 
-5. Variable fuer Production und Preview aktivieren
+5. Variable nur für Production aktivieren. Für Preview die separate PREVIEW_DATABASE_URL wie oben beschrieben setzen.
 6. Deployment neu starten
 
 Wichtig: Fuer Neon sollte die URL `sslmode=require` enthalten.
@@ -559,7 +569,7 @@ Hinweis:
 
 ## Offene Punkte vor Livegang
 
-- Neon-`DATABASE_URL` in Vercel fuer Production und Preview setzen
+- Neon-Zugänge in Vercel für Production und Preview getrennt wie oben beschrieben setzen
 - PostgreSQL-Migrationen gegen Neon ausfuehren
 - Seed-Daten fuer die vier Plaetze einmalig einspielen, falls die Datenbank leer ist
 - PayPal-Live-App anlegen und echte Live-Zugangsdaten setzen
@@ -568,7 +578,7 @@ Hinweis:
 - Admin-E-Mail-Adressen final setzen
 - Backups fuer Datenbank einrichten
 - Datenschutz/Impressum/AGB bzw. Buchungsbedingungen auf der Vereinsseite abstimmen
-- Mailversand/E-Mail-Verifizierung ist aktuell nicht produktiv ausgebaut
+- Mailversand und E-Mail-Verifizierung für die Produktionsdomain prüfen
 
 ## Schlussfolgerung
 

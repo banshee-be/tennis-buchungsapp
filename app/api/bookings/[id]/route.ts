@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
+import {checkWaitingList} from "@/lib/club";
 import { assertUserCanCancelBooking, cancelBooking, serializeBooking } from "@/lib/bookings";
 import { handleRoute, jsonError } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
@@ -38,6 +39,7 @@ export async function DELETE(_request: NextRequest, context: { params: Promise<{
       cancelBooking(tx, id, canManageBookings ? "Vom Admin storniert." : "Vom Nutzer storniert.")
     );
 
+    after(()=>checkWaitingList(booking.courtId));
     return NextResponse.json({ booking: serializeBooking(cancelled) });
   });
 }

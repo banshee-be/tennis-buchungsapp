@@ -1,4 +1,5 @@
 "use client";
+import {ClubStats} from "./ClubStats";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
@@ -1041,6 +1042,7 @@ export function AdminDashboard() {
 
       {activeTab === "Übersicht" ? (
         <div className="admin-overview">
+          <ClubStats />
           <div className="admin-metric-grid">
             <article><span>Heute</span><strong>{dashboardStats.today}</strong><small>bestätigte Buchungen</small></article>
             <article><span>Kommend</span><strong>{dashboardStats.upcoming}</strong><small>bestätigte Termine</small></article>

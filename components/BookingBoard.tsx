@@ -1,4 +1,6 @@
 "use client";
+import {courtQuote,type CourtOptions} from "@/lib/court-options";
+import {CourtWeather} from "./CourtWeather";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -23,7 +25,7 @@ type Slot = {
   range?: string;
 };
 
-type CourtAvailability = {
+type CourtAvailability = CourtOptions & {
   id: number;
   name: string;
   isActive: boolean;
@@ -417,13 +419,17 @@ export function BookingBoard() {
   const [mobileCalendarOpen, setMobileCalendarOpen] = useState(false);
   const desktopDatePickerRef = useRef<HTMLDivElement>(null);
 
-  const displayDays = availabilities;
+  const [sport,setSport]=useState("ALL");
+  const [players,setPlayers]=useState<string[]>([]),[people,setPeople]=useState<{id:string;name:string}[]>([]);
+  const [rackets,rent]=useState(0),[lighting,light]=useState(false);
+  const displayDays = availabilities.map(d=>({...d,courts:d.courts.filter(c=>sport==="ALL"||c.sport===sport)}));
   const activeDay = availabilities[activeDayIndex] ?? availabilities[0] ?? null;
-  const mobileDay = availabilities.find((day) => day.date === selectedDate) ?? availabilities[0] ?? null;
+  const mobileDay = displayDays.find((day) => day.date === selectedDate) ?? displayDays[0] ?? null;
   const baseSlots = displayDays[0]?.courts[0]?.slots ?? [];
   const slotDurationMinutes = activeDay?.settings.slotDurationMinutes ?? displayDays[0]?.settings.slotDurationMinutes ?? 30;
   const maxDurationMinutes = activeDay?.settings.maxBookingDurationMinutes ?? displayDays[0]?.settings.maxBookingDurationMinutes ?? 480;
-  const price = activeDay ? Math.round((activeDay.settings.externalHourlyRateCents * durationMinutes) / 60) : 0;
+  const selectedCourt=activeDay?.courts.find(c=>c.id===selection?.courtId);
+  const price=selectedCourt&&selection?courtQuote(selectedCourt,activeDay.settings.externalHourlyRateCents,durationMinutes,minutesFromTime(selection.time)-activeDay.settings.openingHour*60,false,rackets,lighting)??0:Math.round((activeDay?.settings.externalHourlyRateCents??0)*durationMinutes/60);
   const durationIsValid =
     Number.isInteger(durationMinutes) &&
     durationMinutes > 0 &&
@@ -432,6 +438,13 @@ export function BookingBoard() {
   const selectedEndTime = selection ? addMinutesToTime(selection.time, durationMinutes) : null;
   const isVerifiedMember = user?.membershipType === "MEMBER" && user.membershipStatus === "VERIFIED";
   const isExternal = !isVerifiedMember;
+  useEffect(()=>{
+    setPlayers([]);setPeople([]);rent(0);light(false);
+    if(!isVerifiedMember)return;
+    const ctrl=new AbortController();
+    fetch("/api/club/players",{signal:ctrl.signal}).then(r=>r.ok?r.json():[]).then(setPeople).catch(()=>undefined);
+    return ()=>ctrl.abort()
+  },[user?.id,isVerifiedMember]);
   const selectedOrActiveDate = selection?.date ?? activeDay?.date ?? selectedDate;
   const periodLabel = makePeriodLabel(displayDays);
   const activeView = viewModes.find((mode) => mode.key === viewMode) ?? viewModes[0];
@@ -590,6 +603,7 @@ export function BookingBoard() {
       return false;
     }
 
+    if(court.slotMinutes&&(durationMinutes%court.slotMinutes||(minutesFromTime(time)-day.settings.openingHour*60)%court.slotMinutes))return false;
     const neededSlots = durationMinutes / day.settings.slotDurationMinutes;
     const startIndex = court.slots.findIndex((slot) => slot.time === time);
 
@@ -633,6 +647,7 @@ export function BookingBoard() {
 
     const dayIndex = displayDays.findIndex((visibleDay) => visibleDay.date === day.date);
     setActiveDayIndex(dayIndex >= 0 ? dayIndex : 0);
+    rent(0);light(false);
     setSelection({ courtId: court.id, courtName: court.name, date: day.date, time: slot.time });
     setMessage("");
   }
@@ -668,6 +683,7 @@ export function BookingBoard() {
         date: selection.date,
         startTime: selection.time,
         durationMinutes,
+        players,rackets,lighting,
         ...(!user ? guestDetails : {})
       })
     });
@@ -796,6 +812,22 @@ export function BookingBoard() {
       <aside className={`booking-summary-card ${!user ? "guest-summary" : ""}`}>
         <div className="summary-kicker">Tennisanlage Marburg-Marbach</div>
         <h2>Buchungsübersicht</h2>
+        <div className="club-options">
+        {availabilities[0]?.courts.some(c=>c.sport==="PADEL")&&<select aria-label="Sportart" value={sport} onChange={e=>{setSport(e.target.value);setSelection(null)}}><option value="ALL">Alle Sportarten</option><option value="TENNIS">Tennis</option><option value="PADEL">Padel</option></select>}
+        <button type="button" onClick={()=>{
+          for(const d of displayDays){
+            for(const slot of d.courts[0]?.slots??[]){
+              const c=d.courts.find(c=>canStart(d,c,slot.time));
+              if(c){chooseSlot(d,c,c.slots.find(s=>s.time===slot.time)!);return}
+            }
+          }
+          setMessage("Kein freier Termin in der Ansicht.");
+        }}>Nächster freier Termin</button>
+        {isVerifiedMember&&people.length>0&&<details><summary>Mitspieler ({players.length}/3)</summary>{people.map(p=><label key={p.id} style={{display:"block"}}><input type="checkbox" checked={players.includes(p.id)} disabled={players.length>=3&&!players.includes(p.id)} onChange={e=>setPlayers(e.target.checked?[...players,p.id]:players.filter(i=>i!==p.id))}/> {p.name}</label>)}</details>}
+        {selectedCourt&&isExternal&&selectedCourt.rentalCents>0&&<label>Leihschläger · {euro(selectedCourt.rentalCents)} pro Stück<input type="number" min={0} max={4} value={rackets} onChange={e=>rent(Number(e.target.value))}/></label>}
+        {selectedCourt&&isExternal&&selectedCourt.lightCents>0&&<label><input type="checkbox" checked={lighting} onChange={e=>light(e.target.checked)}/> Flutlicht · {euro(selectedCourt.lightCents)}</label>}
+        {selection&&<CourtWeather date={selection.date} time={selection.time}/>}
+        </div>
 
         <div className="summary-section">
           <span>Datum</span>

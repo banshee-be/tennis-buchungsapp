@@ -4,6 +4,7 @@ import { createGuestCancellationToken } from "@/lib/guest-bookings";
 import { sendGuestConfirmationOnce } from "@/lib/payment-processing";
 import { prisma } from "@/lib/prisma";
 import { getSettings } from "@/lib/settings";
+import {clubMaintenance} from "./club";
 
 function guestLinks(booking: { id: string; guestEmail: string; bookingCode: string }) {
   const base = process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || "http://localhost:3000";
@@ -21,6 +22,9 @@ function guestLinks(booking: { id: string; guestEmail: string; bookingCode: stri
 
 export async function runDailyMaintenance() {
   const now = new Date();
+  await prisma.authChallenge.deleteMany({where:{expiresAt:{lt:now}}});
+  await prisma.passwordResetToken.deleteMany({where:{expiresAt:{lt:now}}});
+  await prisma.auditLog.updateMany({where:{createdAt:{lt:new Date(now.getTime()-90*86400000)},ipAddress:{not:null}},data:{ipAddress:null}});
   const settings = await getSettings();
   const released = await releaseExpiredPendingBookings(prisma);
   const confirmations = await prisma.booking.findMany({
@@ -106,6 +110,7 @@ export async function runDailyMaintenance() {
     }
   });
   const rateLimitsDeleted = await prisma.rateLimitBucket.deleteMany({ where: { resetAt: { lt: now } } });
+  await clubMaintenance(settings.reminderHoursBefore);
 
   return {
     releasedPendingBookings: released,

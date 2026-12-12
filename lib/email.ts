@@ -55,6 +55,10 @@ function membershipStatusLabel(status: string) {
   return "Bestätigt";
 }
 
+export async function sendClubMail(to:string,subject:string,text:string,idempotencyKey?:string){
+  return sendEmail({to,subject,text,idempotencyKey});
+}
+
 function escapeHtml(value: string) {
   return value
     .replaceAll("&", "&amp;")
@@ -77,6 +81,7 @@ async function sendEmail({
   html?: string;
   idempotencyKey?: string;
 }) {
+  if (process.env.VERCEL_ENV === "preview") throw new Error("Versand in Vorschauen deaktiviert.");
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM;
 
@@ -93,11 +98,11 @@ async function sendEmail({
   }
 
   if (process.env.NODE_ENV !== "production") {
-    console.info("E-Mail wuerde gesendet:", { to, from, subject, text });
+    console.info("E-Mail-Versand lokal deaktiviert.");
     return;
   }
 
-  console.warn("E-Mail-Versand ist nicht konfiguriert. RESEND_API_KEY oder EMAIL_FROM fehlt.");
+  throw new Error("E-Mail-Versand ist nicht konfiguriert.");
 }
 
 export async function sendPasswordResetEmail({ email, resetUrl }: PasswordResetEmail) {

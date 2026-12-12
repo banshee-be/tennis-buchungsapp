@@ -13,7 +13,8 @@ import { handleRoute, jsonError } from "@/lib/http";
 import { createCheckoutForBooking } from "@/lib/payments";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
-import { calculateAmountCents, getSettings } from "@/lib/settings";
+import {getSettings} from "@/lib/settings";
+import {courtQuote} from "@/lib/court-options";
 import { parseBookingInput } from "@/lib/time";
 
 export async function POST(request: NextRequest) {
@@ -27,6 +28,7 @@ export async function POST(request: NextRequest) {
           date?: string;
           startTime?: string;
           durationMinutes?: number;
+          rackets?:number; lighting?:boolean;
         }
       | null;
     const rateLimit = await checkRateLimit(`guest-booking:${getClientIp(request)}`, 10, 15 * 60_000);
@@ -71,7 +73,11 @@ export async function POST(request: NextRequest) {
       return jsonError("Für diese E-Mail-Adresse ist die maximale Anzahl aktiver Buchungen erreicht.", 409);
     }
 
-    const amountCents = calculateAmountCents(settings.externalHourlyRateCents, parsed.durationMinutes);
+    const court=await prisma.court.findUnique({where:{id:Number(body.courtId)}});
+    if(!court)return jsonError("Platz nicht gefunden.");
+    const rackets=body.rackets??0,lighting=body.lighting===true;
+    const amountCents=courtQuote(court,settings.externalHourlyRateCents,parsed.durationMinutes,parsed.startMinutes-settings.openingHour*60,false,rackets,lighting);
+    if(amountCents===null)return jsonError("Bitte Platzzeiten und Ausstattung prüfen.");
     let bookingIdForCleanup: string | null = null;
 
     try {
@@ -82,6 +88,7 @@ export async function POST(request: NextRequest) {
         const booking = await tx.booking.create({
           data: {
             userId: null,
+            rackets,lighting,
             guestName: guest.name,
             guestEmail: guest.email,
             guestPhone: guest.phone,

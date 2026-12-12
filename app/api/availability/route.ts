@@ -75,7 +75,7 @@ export async function GET(request: NextRequest) {
             time,
             status: booking.userId === session?.id ? "own" : "booked",
             label: booking.userId === session?.id ? "Eigene Buchung" : "Belegt",
-            bookingId: booking.id,
+            bookingId: booking.userId === session?.id ? booking.id : undefined,
             range: `${isoTime(booking.startTime)}-${isoTime(booking.endTime)}`
           };
         }
@@ -86,6 +86,8 @@ export async function GET(request: NextRequest) {
       return {
         id: court.id,
         name: court.name,
+        sport:court.sport, hourlyRateCents:court.hourlyRateCents, lightCents:court.lightCents,
+        rentalCents:court.rentalCents,slotMinutes:court.slotMinutes,
         isActive: court.isActive,
         notes: court.notes,
         slots

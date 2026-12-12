@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Header } from "@/components/Header";
 import "./globals.css";
+import "./club.css";
+import {MobileNav} from "@/components/MobileNav";
 
 export const metadata: Metadata = {
   title: "TV Europabad Marbach Platzbuchung",
@@ -16,6 +18,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body>
         <Header clubName={clubName} />
         <main>{children}</main>
+        <MobileNav/>
         <footer className="site-footer">
           <div>
             <strong>{clubName}</strong>

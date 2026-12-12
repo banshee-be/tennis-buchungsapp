@@ -12,7 +12,8 @@ import { handleRoute, jsonError } from "@/lib/http";
 import { createBookingCode } from "@/lib/guest-bookings";
 import { createCheckoutForBooking } from "@/lib/payments";
 import { prisma } from "@/lib/prisma";
-import { calculateAmountCents, getSettings } from "@/lib/settings";
+import {getSettings} from "@/lib/settings";
+import {courtQuote} from "@/lib/court-options";
 import { isAccountActive, isVerifiedMember, requireSession } from "@/lib/session";
 import { parseBookingInput } from "@/lib/time";
 import { hasPermission } from "@/lib/permissions";
@@ -56,7 +57,7 @@ export async function POST(request: NextRequest) {
   return handleRoute(async () => {
     const session = await requireSession();
     const body = (await request.json().catch(() => null)) as
-      | { courtId?: number; date?: string; startTime?: string; durationMinutes?: number }
+      | { courtId?: number; date?: string; startTime?: string; durationMinutes?: number; players?:string[]; rackets?:number; lighting?:boolean }
       | null;
 
     if (!body?.courtId || !body.date || !body.startTime || !body.durationMinutes) {
@@ -79,7 +80,14 @@ export async function POST(request: NextRequest) {
     }
 
     const isMember = isVerifiedMember(user);
-    const amountCents = isMember ? 0 : calculateAmountCents(settings.externalHourlyRateCents, parsed.durationMinutes);
+    const court=await prisma.court.findUnique({where:{id:Number(body.courtId)}});
+    if(!court)return jsonError("Platz nicht gefunden.");
+    const players=body.players??[];
+    if(!Array.isArray(players)||players.length>3||players.some(p=>typeof p!=="string"||p===user.id))return jsonError("Maximal drei Mitspieler auswählen.");
+    if(players.length&&(!isMember||await prisma.user.count({where:{id:{in:players},isActive:true,lifecycleStatus:"ACTIVE",archivedAt:null,membershipType:"MEMBER",membershipStatus:"VERIFIED"}})!==players.length))return jsonError("Mitspieler nicht verfügbar.");
+    const rackets=body.rackets??0,lighting=body.lighting===true;
+    const amountCents=courtQuote(court,settings.externalHourlyRateCents,parsed.durationMinutes,parsed.startMinutes-settings.openingHour*60,isMember,rackets,lighting);
+    if(amountCents===null)return jsonError("Bitte Platzzeiten und Ausstattung prüfen.");
     let bookingIdForCleanup: string | null = null;
     const isAdmin = hasPermission(user.role, "bookings.manage");
 
@@ -119,6 +127,7 @@ export async function POST(request: NextRequest) {
         const booking = await tx.booking.create({
           data: {
             userId: user.id,
+            players,lighting,rackets,
             courtId: Number(body.courtId),
             startTime: parsed.start,
             endTime: parsed.end,

@@ -99,6 +99,10 @@ export function Header({ clubName }: { clubName: string }) {
       return;
     }
 
+    if (data.challengeId) {
+      try { data.user = (await (await import("@/lib/passkey-client")).verifyCredential(data)).user; }
+      catch { setMessage("Passkey nicht bestätigt. Bitte erneut anmelden."); return; }
+    }
     setUser(data.user);
     setAuthForm(emptyAuthForm);
     closeAuth();
@@ -155,6 +159,7 @@ export function Header({ clubName }: { clubName: string }) {
       <Link href="/meine-buchungen" onClick={() => setMenuOpen(false)}>
         Meine Buchungen
       </Link>
+      {user && <Link href="/verein" onClick={() => setMenuOpen(false)}>Mein Verein</Link>}
       <Link href="/#mitgliedschaft" onClick={() => setMenuOpen(false)}>
         Mitgliedschaft
       </Link>
@@ -289,6 +294,14 @@ export function Header({ clubName }: { clubName: string }) {
                 <button className="button primary full" type="submit">
                   Anmelden
                 </button>
+                <button className="ghost-button" type="button" onClick={async()=>{
+                  try {
+                    const res=await fetch("/api/auth/passkey",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"passwordless",email:authForm.email})});
+                    if(!res.ok)throw new Error();
+                    const result=await (await import("@/lib/passkey-client")).verifyCredential(await res.json());
+                    setUser(result.user);setAuthForm(emptyAuthForm);closeAuth();window.dispatchEvent(new Event("session-changed"));
+                  } catch {setMessage("E-Mail prüfen oder mit Passwort anmelden. Administratoren benötigen zuerst ihr Passwort.");}
+                }}>Mit E-Mail und Passkey anmelden</button>
                 <div className="auth-dialog-links">
                   <button onClick={() => openAuth("register")} type="button">
                     Noch kein Konto? Registrieren

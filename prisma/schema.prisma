@@ -69,6 +69,10 @@ model User {
   updatedAt        DateTime         @updatedAt
   bookings         Booking[]
   resetTokens      PasswordResetToken[]
+  passkeys         Passkey[]
+  challenges       AuthChallenge[]
+  clubEntries      ClubEntry[]
+  subscriptions    PushDevice[]
   teamPlayer       TeamPlayer?      @relation(fields: [teamPlayerId], references: [id], onDelete: SetNull)
   teamPlayerLinks  UserTeamPlayer[]
   auditLogs        AuditLog[]
@@ -167,6 +171,11 @@ model Court {
   bookings  Booking[]
   slots     BookingSlot[]
   blocks    CourtBlock[]
+  sport     String @default("TENNIS")
+  hourlyRateCents Int?
+  lightCents Int @default(0)
+  rentalCents Int @default(0)
+  slotMinutes Int?
 }
 
 model Booking {
@@ -191,6 +200,11 @@ model Booking {
   emailRetryCount  Int           @default(0)
   archivedAt       DateTime?
   guestDataAnonymizedAt DateTime?
+  checkedInAt DateTime?
+  noShow Boolean @default(false)
+  players String[] @default([])
+  rackets Int @default(0)
+  lighting Boolean @default(false)
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
   user             User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -390,6 +404,53 @@ model TeamPlayer {
   @@index([fullName])
   @@index([nuLigaId])
   @@index([licenseNumber])
+}
+
+model Passkey {
+  id String @id
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  publicKey Bytes
+  counter BigInt
+  createdAt DateTime @default(now())
+  @@index([userId])
+}
+
+model AuthChallenge {
+  id String @id @default(cuid())
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge String
+  version Int
+  purpose String
+  expiresAt DateTime
+  @@index([expiresAt])
+}
+
+model PushDevice {
+  endpoint String @id
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  auth String
+  p256dh String
+}
+
+model ClubEntry {
+  id String @id @default(cuid())
+  kind String
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ref String
+  title String
+  note String @default("")
+  state String @default("OPEN")
+  starts DateTime?
+  minutes Int @default(0)
+  attachment Bytes?
+  createdAt DateTime @default(now())
+  @@unique([kind,userId,ref])
+  @@index([kind, starts])
+  @@index([userId,kind])
 }
 
 model UserTeamPlayer {
