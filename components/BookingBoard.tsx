@@ -1,4 +1,5 @@
 "use client";
+import {berlinNow} from "@/lib/day-view";
 import {courtQuote,type CourtOptions} from "@/lib/court-options";
 import {CourtWeather} from "./CourtWeather";
 
@@ -75,11 +76,7 @@ const viewModes: Array<{ key: ViewMode; label: string; days: number }> = [
   { key: "day", label: "Tag", days: 1 }
 ];
 
-function today() {
-  const date = new Date();
-  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
-  return date.toISOString().slice(0, 10);
-}
+function today() {return berlinNow().slice(0,10)}
 
 function addDays(dateString: string, days: number) {
   const date = new Date(`${dateString}T12:00:00`);
@@ -150,7 +147,7 @@ function minutesFromTime(time: string) {
 }
 
 function isPastDateTime(date: string, time: string) {
-  return new Date(`${date}T${time}:00`).getTime() < Date.now();
+  return date+"T"+time+":00" < berlinNow();
 }
 
 function formatDate(date: string, options: Intl.DateTimeFormatOptions) {
@@ -162,7 +159,7 @@ function getViewDays(viewMode: ViewMode) {
 }
 
 function courtNumber(name: string) {
-  return name.match(/\d+/)?.[0] ?? name;
+  return name.match(/\d+/)?.[0] ?? name.replace(/^Platz\s+/i,"");
 }
 
 function courtCaption(court: CourtAvailability) {
@@ -400,11 +397,13 @@ function DatePickerCalendar({
   );
 }
 
-export function BookingBoard() {
-  const [selectedDate, setSelectedDate] = useState(today());
-  const [viewMode, setViewMode] = useState<ViewMode>("week");
+export function BookingBoard({initial}:{initial?:{date:string;time:string;court:number;duration:number}}) {
+  const pending=useRef(initial);
+  const requestId=useRef(0);
+  const [selectedDate, setSelectedDate] = useState(initial?.date??today());
+  const [viewMode, setViewMode] = useState<ViewMode>("day");
   const [activeDayIndex, setActiveDayIndex] = useState(0);
-  const [durationMinutes, setDurationMinutes] = useState(60);
+  const [durationMinutes, setDurationMinutes] = useState(initial?.duration??60);
   const [customHours, setCustomHours] = useState("");
   const [availabilities, setAvailabilities] = useState<Availability[]>([]);
   const [user, setUser] = useState<User | null>(null);
@@ -459,6 +458,7 @@ export function BookingBoard() {
   }
 
   const loadAvailability = useCallback(async () => {
+    const seq=++requestId.current;
     setLoading(true);
 
     try {
@@ -471,14 +471,26 @@ export function BookingBoard() {
       }
 
       const data = (await Promise.all(responses.map((response) => response.json()))) as Availability[];
+      if(seq!==requestId.current)return;
       setAvailabilities(data);
+      const wanted=pending.current;
+      pending.current=undefined;
+      if(wanted&&wanted.date===selectedDate){
+        const d=data.find(x=>x.date===wanted.date),c=d?.courts.find(x=>x.id===wanted.court);
+        const i=c?.slots.findIndex(x=>x.time===wanted.time)??-1;
+        const n=d?wanted.duration/d.settings.slotDurationMinutes:0;
+        if(d&&c&&i>=0&&Number.isInteger(n)&&i+n<=c.slots.length&&wanted.duration<=d.settings.maxBookingDurationMinutes&&(!c.slotMinutes||(!(wanted.duration%c.slotMinutes)&&!(i*d.settings.slotDurationMinutes%c.slotMinutes)))&&!isPastDateTime(d.date,wanted.time)&&c.slots.slice(i,i+n).every(x=>x.status==="free"))
+          setSelection({courtId:c.id,courtName:c.name,date:d.date,time:wanted.time});
+        else setMessage("Diese Startzeit ist nicht mehr frei. Bitte wähle eine andere Zeit.");
+      }
       const selectedIndex = data.findIndex((day) => day.date === selectedDate);
       setActiveDayIndex(selectedIndex >= 0 ? selectedIndex : 0);
     } catch (error) {
+      if(seq!==requestId.current)return;
       setAvailabilities([]);
       setMessage(error instanceof Error ? error.message : "Die Verfügbarkeit konnte nicht geladen werden.");
     } finally {
-      setLoading(false);
+      if(seq===requestId.current)setLoading(false);
     }
   }, [selectedDate, viewMode]);
 
@@ -829,11 +841,6 @@ export function BookingBoard() {
         {selection&&<CourtWeather date={selection.date} time={selection.time}/>}
         </div>
 
-        <div className="summary-section">
-          <span>Datum</span>
-          <strong>{formatDate(selectedOrActiveDate, { weekday: "long", day: "2-digit", month: "2-digit" })}</strong>
-        </div>
-
         <div className="field-group desktop-duration-field">{renderDurationControls()}</div>
 
         <dl className="summary-list">
@@ -871,7 +878,7 @@ export function BookingBoard() {
           </div>
         </dl>
 
-        {!user ? (
+        {!user && selection ? (
           <div className="guest-booking-form" aria-label="Kontaktdaten für die Gastbuchung">
             <strong>Als Gast ohne Konto buchen</strong>
             <label>
@@ -956,16 +963,20 @@ export function BookingBoard() {
           </div>
 
           <div className="view-switcher" aria-label="Ansicht">
-            <span>Ansicht:</span>
+            <button type="button" onClick={()=>chooseDate(today())}>Heute</button>
             {viewModes.map((mode) => (
-              <button className={viewMode === mode.key ? "active" : ""} key={mode.key} onClick={() => selectViewMode(mode.key)} type="button">
+              <button aria-pressed={viewMode===mode.key} className={viewMode === mode.key ? "active" : ""} key={mode.key} onClick={() => selectViewMode(mode.key)} type="button">
                 {mode.label}
               </button>
             ))}
           </div>
         </div>
 
-        {loading || !activeDay ? (
+        <nav className="quick-days" aria-label="Nächste sieben Tage">{Array.from({length:7},(_,i)=>{
+          const d=addDays(today(),i);
+          return <button type="button" key={d} aria-pressed={selectedDate===d} onClick={()=>{selectViewMode("day");chooseDate(d)}}><span>{i===0?"Heute":formatDate(d,{weekday:"short"})}</span><strong>{d.slice(-2)}</strong></button>
+        })}</nav>
+        {!loading&&!activeDay?<div role="alert" className="loading-box">Kalender nicht verfügbar. <button onClick={()=>void loadAvailability()}>Erneut versuchen</button></div>:loading || !activeDay ? (
           <div className="loading-box">Verfügbarkeit wird geladen...</div>
         ) : (
           <div className="schedule-shell">
@@ -1054,8 +1065,8 @@ export function BookingBoard() {
               {isVerifiedMember ? "Kostenfrei" : euro(price)}
             </span>
           </div>
-          <button className="button primary" disabled={booking || !durationIsValid || !guestFormValid} onClick={confirmBooking} type="button">
-            {bookingButtonLabel}
+          <button className="button primary" disabled={booking || !durationIsValid} onClick={()=>{if(!guestFormValid){document.querySelector<HTMLElement>(".guest-booking-form input:invalid, .guest-booking-form input:not(:checked)[type=checkbox]")?.focus();document.querySelector(".guest-booking-form")?.scrollIntoView({block:"center"});return}void confirmBooking()}} type="button">
+            {!guestFormValid?"Daten ergänzen":bookingButtonLabel}
           </button>
         </div>
       ) : null}
@@ -1171,20 +1182,20 @@ function DesktopBookingCalendar({
               const isFree = slot?.status === "free";
               const selectable = Boolean(slot && isFree && canStart(day, court, timeSlot.time));
               const selectedRange = isInSelectedRange(day.date, court.id, timeSlot.time);
-              const label = selectedRange ? "Ausgewählt" : slot ? statusText(slot) : "Nicht buchbar";
+              const label = selectedRange ? "Ausgewählt" : isFree&&!selectable ? "–" : slot ? statusText(slot) : "Nicht buchbar";
               const rangeEnd = isFree ? addMinutesToTime(timeSlot.time, durationMinutes) : slot?.range?.split("-")[1] ?? addMinutesToTime(timeSlot.time, day.settings.slotDurationMinutes);
               const freeCellLabel = viewMode === "week" ? "" : "Frei";
               const title = `${formatDate(day.date, { weekday: "short", day: "2-digit", month: "2-digit" })} · Platz ${courtNumber(court.name)} · ${
                 timeSlot.time
-              }-${rangeEnd} · ${selectable ? "Frei" : label}`;
+              }-${rangeEnd} · ${selectedRange ? "Ausgewählt" : selectable ? "Frei" : label}`;
 
               return (
                 <button
-                  aria-label={title}
+                  aria-label={title} aria-pressed={selectedRange}
                   className={`calendar-cell ${slot?.status ?? "blocked"} zone-${priceZone(timeSlot.time)} ${isFree ? "free clickable" : "disabled"} ${
                     selectable ? "" : "unavailable"
                   } ${selectedRange ? "selected" : ""} ${isFirstCourtOfDay ? "day-start" : ""} ${isLastCourtOfDay ? "day-end" : ""}`}
-                  disabled={!slot || !isFree}
+                  disabled={!selectable}
                   key={`${day.date}-${court.id}-${timeSlot.time}`}
                   onMouseEnter={() => (selectable ? setPreview({ courtId: court.id, courtName: court.name, date: day.date, time: timeSlot.time }) : setPreview(null))}
                   onMouseLeave={() => setPreview(null)}
@@ -1193,7 +1204,7 @@ function DesktopBookingCalendar({
                   title={title}
                   type="button"
                 >
-                  <span>{selectable ? freeCellLabel : label}</span>
+                  <span>{selectedRange ? "✓" : selectable ? freeCellLabel : label}</span>
                 </button>
               );
             })
@@ -1253,7 +1264,7 @@ function MobileDayGrid({
 
   return (
     <div className="mobile-grid-wrap">
-      <div className="mobile-day-grid" style={{ gridTemplateColumns: "52px repeat(4, minmax(58px, 1fr))" }}>
+      <div className="mobile-day-grid" style={{ gridTemplateColumns: "46px repeat("+Math.max(1,day.courts.length)+", minmax(56px, 1fr))" }}>
         <div className="mobile-grid-corner">Zeit</div>
 
         {day.courts.map((court, courtIndex) => (
@@ -1271,26 +1282,26 @@ function MobileDayGrid({
             const isFree = slot?.status === "free";
             const selectable = Boolean(slot && isFree && canStart(day, court, timeSlot.time));
             const selectedRange = isInSelectedRange(day.date, court.id, timeSlot.time);
-            const label = selectedRange ? "Ausgewählt" : slot ? statusText(slot) : "Nicht buchbar";
+            const label = selectedRange ? "Ausgewählt" : isFree&&!selectable ? "–" : slot ? statusText(slot) : "Nicht buchbar";
             const rangeEnd = isFree ? addMinutesToTime(timeSlot.time, durationMinutes) : slot?.range?.split("-")[1] ?? addMinutesToTime(timeSlot.time, day.settings.slotDurationMinutes);
             const title = `${formatDate(day.date, { weekday: "short", day: "2-digit", month: "2-digit" })} · Platz ${courtNumber(court.name)} · ${
               timeSlot.time
-            }-${rangeEnd} · ${selectable ? "Frei" : label}`;
+            }-${rangeEnd} · ${selectedRange ? "Ausgewählt" : selectable ? "Frei" : label}`;
 
             return (
               <button
-                aria-label={title}
+                aria-label={title} aria-pressed={selectedRange}
                 className={`mobile-grid-cell ${slot?.status ?? "blocked"} zone-${priceZone(timeSlot.time)} ${isFree ? "free" : "disabled"} ${
                   selectable ? "" : "unavailable"
                 } ${selectedRange ? "selected" : ""}`}
-                disabled={!slot || !isFree}
+                disabled={!selectable}
                 key={`${day.date}-${court.id}-${timeSlot.time}`}
                 onClick={() => slot && chooseSlot(day, court, slot)}
                 style={{ gridColumn: courtIndex + 2, gridRow: index + 2 }}
                 title={title}
                 type="button"
               >
-                <span>{selectable ? "Frei" : label}</span>
+                <span>{selectedRange ? "Ausgewählt" : selectable ? "Frei" : label}</span>
               </button>
             );
           })

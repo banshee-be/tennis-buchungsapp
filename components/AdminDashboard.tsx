@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import {ClubStats} from "./ClubStats";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
@@ -1030,19 +1031,23 @@ export function AdminDashboard() {
 
   return (
     <div className="admin-layout">
-      <div className="admin-tabs">
+      <nav className="admin-tabs" aria-label="Verwaltungsbereiche">
         {visibleTabs.map((tab) => (
-          <button className={activeTab === tab ? "active" : ""} key={tab} onClick={() => setActiveTab(tab)}>
+          <button aria-pressed={activeTab===tab} className={activeTab === tab ? "active" : ""} key={tab} onClick={() => setActiveTab(tab)}>
             {tab}
           </button>
         ))}
-      </div>
+        <Link href="/verein?bereich=Verwaltung">Vereinsportal ↗</Link>
+      </nav>
 
       {message ? <p className={message.includes("konnte") || message.includes("Kein") ? "form-error" : "form-success"}>{message}</p> : null}
 
       {activeTab === "Übersicht" ? (
         <div className="admin-overview">
-          <ClubStats />
+
+          <div className="admin-shortcuts">
+            {visibleTabs.filter(t=>t!=="Übersicht").map(t=><button type="button" key={t} onClick={()=>setActiveTab(t)}>{t==="Mitglieder"?dashboardStats.pendingMembers===1?"1 offener Mitgliedsantrag":dashboardStats.pendingMembers+" offene Mitgliedsanträge":t==="Buchungen"?dashboardStats.today===1?"1 Buchung heute":dashboardStats.today+" Buchungen heute":t==="Plätze & Sperren"?"Sperren verwalten":"Buchungsregeln bearbeiten"} ↗</button>)}
+          </div>
           <div className="admin-metric-grid">
             <article><span>Heute</span><strong>{dashboardStats.today}</strong><small>bestätigte Buchungen</small></article>
             <article><span>Kommend</span><strong>{dashboardStats.upcoming}</strong><small>bestätigte Termine</small></article>
@@ -1071,6 +1076,7 @@ export function AdminDashboard() {
             ))}
             {!dashboardStats.paymentIssues && !dashboardStats.emailIssues ? <p className="form-success">Aktuell gibt es keine offenen Zahlungs- oder E-Mail-Probleme.</p> : null}
           </section>
+          <ClubStats />
           <section className="admin-list overview-attention">
             <div className="section-heading-row"><h2>Letzte Admin-Aktivitäten</h2><span>{auditLogs.length} Einträge</span></div>
             {auditLogs.slice(0, 12).map((entry) => (

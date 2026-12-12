@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Header } from "@/components/Header";
 import "./globals.css";
 import "./club.css";
+import "./design.css";
 import {MobileNav} from "@/components/MobileNav";
 
 export const metadata: Metadata = {
@@ -16,8 +17,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="de">
       <body>
+        <a href="#inhalt" className="skip-nav">Zum Inhalt</a>
         <Header clubName={clubName} />
-        <main>{children}</main>
+        <main id="inhalt">{children}</main>
         <MobileNav/>
         <footer className="site-footer">
           <div>

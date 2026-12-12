@@ -104,6 +104,8 @@ try {
     if (role === "user") {
       await call("club", { action: "Regensperre", minutes: 60 }, 400);
       await call("admin/statistics", null, 403);
+      await call("club", { action: "Meldung", title: "Test" }, 403);
+      await call("club", { action: "Ergebnis", title: "Test" }, 403);
       const booking = await call("bookings", {
         date: day,
         startTime: "12:00",
@@ -112,6 +114,7 @@ try {
         players: [club.people.find((p) => p.id !== club.s.id).id],
       });
       assert.equal(booking.requiresPayment, false);
+      assert.equal((await call("club/home")).next.court.name, "Platz A");
       assert.equal((await call("club")).bookings.length, 1);
       await call("club", { action: "Spielersuche", title: "Mittwoch" });
     } else {
@@ -134,6 +137,22 @@ try {
         (await call("auth/passkey", { action: "register", password }))
           .challengeId,
       );
+    }
+    if (role === "admin") {
+      await call("club", { action: "Meldung", title: "Testnachricht" });
+      await call("club", { action: "Ergebnis", title: "A – B 4:2" });
+      const home = await call("club/home");
+      assert.equal(home.events[0].title, "Pflege");
+      const adminCookie = cookie;
+      cookie = "";
+      const guest = await call("club/home");
+      assert.equal(guest.next, null);
+      assert.equal(guest.name, null);
+      assert.equal(guest.events.length, 0);
+      assert.equal(guest.posts.length, 2);
+      cookie = adminCookie;
+      await call("club", { action: "Zurückziehen", ref: guest.posts[0].id });
+      assert.equal((await call("club/home")).posts.length, 1);
     }
     console.log(role, "OK");
   }

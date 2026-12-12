@@ -17,7 +17,7 @@ export function CourtWeather({ date, time }: { date: string; time: string }) {
       });
     return () => ctrl.abort();
   }, []);
-  const i = weather?.time.indexOf(date + "T" + time.slice(0, 2) + ":00") ?? -1;
+  const i = weather?.time?.indexOf(date + "T" + time.slice(0, 2) + ":00") ?? -1;
   return (
     <small>
       {weather && i >= 0
@@ -25,7 +25,7 @@ export function CourtWeather({ date, time }: { date: string; time: string }) {
           " °C · " +
           weather.precipitation_probability[i] +
           " % Regenrisiko · "
-        : "Prognose soweit verfügbar · "}
+        : "Wetter derzeit nicht verfügbar · "}
       <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
         Open-Meteo
       </a>

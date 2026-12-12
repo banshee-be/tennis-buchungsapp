@@ -1,5 +1,6 @@
 "use client";
 
+import {usePathname} from "next/navigation";
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -42,6 +43,7 @@ function membershipLabel(user: User) {
 }
 
 export function Header({ clubName }: { clubName: string }) {
+  const path=usePathname();
   const [user, setUser] = useState<User | null>(null);
   const [authForm, setAuthForm] = useState(emptyAuthForm);
   const [authOpen, setAuthOpen] = useState(false);
@@ -153,21 +155,17 @@ export function Header({ clubName }: { clubName: string }) {
 
   const navLinks = (
     <>
-      <Link href="/buchen" onClick={() => setMenuOpen(false)}>
+      <Link aria-current={path==="/"?"page":undefined} href="/" onClick={()=>setMenuOpen(false)}>Start</Link>
+      <Link aria-current={path==="/buchen"?"page":undefined} href="/buchen" onClick={() => setMenuOpen(false)}>
         Platz buchen
       </Link>
-      <Link href="/meine-buchungen" onClick={() => setMenuOpen(false)}>
+      <Link aria-current={path==="/meine-buchungen"?"page":undefined} href="/meine-buchungen" onClick={() => setMenuOpen(false)}>
         Meine Buchungen
       </Link>
-      {user && <Link href="/verein" onClick={() => setMenuOpen(false)}>Mein Verein</Link>}
-      <Link href="/#mitgliedschaft" onClick={() => setMenuOpen(false)}>
-        Mitgliedschaft
-      </Link>
-      <Link href="/#kontakt" onClick={() => setMenuOpen(false)}>
-        Kontakt
-      </Link>
+      {user && <Link aria-current={path==="/verein"?"page":undefined} href="/verein" onClick={() => setMenuOpen(false)}>Mein Verein</Link>}
+
       {user?.permissions?.includes("admin.access") ? (
-        <Link href="/admin" onClick={() => setMenuOpen(false)}>
+        <Link aria-current={path==="/admin"?"page":undefined} href="/admin" onClick={() => setMenuOpen(false)}>
           Admin
         </Link>
       ) : null}
@@ -191,7 +189,7 @@ export function Header({ clubName }: { clubName: string }) {
       <div className="auth-area">
         <div className="desktop-auth">
           {user ? (
-            <div className="user-chip">
+            <details className="account-menu"><summary>{user.name.split(" ")[0]} ▾</summary><div className="user-chip">
               <span>
                 {user.name}
                 <small>{membershipLabel(user)}</small>
@@ -200,10 +198,10 @@ export function Header({ clubName }: { clubName: string }) {
                 Abmelden
               </button>
               <button className="ghost-button" onClick={() => logout(true)}>Auf allen Geräten abmelden</button>
-            </div>
+            </div></details>
           ) : (
             <button className="button secondary small" onClick={() => openAuth("login")}>
-              Login
+              Anmelden
             </button>
           )}
         </div>
@@ -244,7 +242,7 @@ export function Header({ clubName }: { clubName: string }) {
                   </>
                 ) : (
                   <button className="button primary full" onClick={() => openAuth("login")} type="button">
-                    Login
+                    Anmelden
                   </button>
                 )}
               </div>

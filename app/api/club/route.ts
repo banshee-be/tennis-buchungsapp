@@ -142,7 +142,7 @@ export async function GET(req: NextRequest) {
                 : []),
               ...(courts ? [{ kind: { in: ["Schaden", "Anmeldung"] } }] : []),
               ...(sports
-                ? [{ kind: { in: ["Spieltag", "Forderung", "Anmeldung"] } }]
+                ? [{ kind: { in: ["Spieltag", "Forderung", "Anmeldung", "Meldung", "Ergebnis"] } }]
                 : []),
             ],
           },
@@ -574,6 +574,13 @@ export async function POST(req: NextRequest) {
         label = title,
         entryState = "OPEN",
         attachment: Buffer<ArrayBuffer> | undefined;
+      if (action === "Zurückziehen") {
+        if (!sports) return denied();
+        const result=await db.clubEntry.updateMany({where:{id:ref,kind:{in:["Meldung","Ergebnis"]},state:"OPEN"},data:{state:"DONE"}});
+        if (!result.count) return invalid();
+        await log(ref);
+        return ok("Beitrag zurückgezogen.");
+      }
       if (action === "Status") {
         const item = await db.clubEntry.findUnique({ where: { id: ref } });
         if (!item) return invalid();
@@ -708,6 +715,10 @@ export async function POST(req: NextRequest) {
             return invalid();
         }
         target = randomUUID();
+      } else if (action==="Meldung" || action==="Ergebnis") {
+        if(!sports) return denied();
+        if(!title || starts || ref || minutes) return invalid();
+        target=randomUUID();
       } else if (action === "Spielersuche") {
         if (!member) return denied();
         target = id;

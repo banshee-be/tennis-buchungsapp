@@ -139,7 +139,8 @@ export function ClubPortal() {
       if (r.status !== 401) show("Vereinsdaten konnten nicht geladen werden.");
       return;
     }
-    set(await r.json());
+    const next=await r.json();set(next);
+    if(!next.s.permissions.includes("admin.access"))select(t=>t==="Verwaltung"?"Start":t);
   }, []);
   useEffect(() => {
     const refresh = () => {
@@ -150,6 +151,8 @@ export function ClubPortal() {
     };
     refresh();
     window.addEventListener("session-changed", refresh);
+    const area=new URLSearchParams(location.search).get("bereich");
+    if(area==="Termine"||area==="Verwaltung") select(area);
     const token = new URLSearchParams(location.search).get("check");
     if (token) {
       scan(token);
@@ -917,6 +920,11 @@ export function ClubPortal() {
               section(
                 "Sport und Veranstaltungen",
                 <>
+                  <p>Meldungen und Ergebnisse erscheinen öffentlich auf der Startseite. Bitte keine persönlichen Daten eintragen.</p>
+                  {["Meldung","Ergebnis"].map(k=><details key={k}><summary>{k==="Ergebnis"?"Mannschaftsergebnis":"Neuigkeit"}</summary>
+                  {form(k,"Öffentlich veröffentlichen",<>{k==="Ergebnis"?field("title","Mannschaften und Endstand"):title}{note}</>)}
+                  {entries.filter(e=>e.kind===k&&e.state==="OPEN").map(e=><article key={e.id}><strong>{e.title}</strong><p>{e.note}</p>{button("Zurückziehen","Zurückziehen",e.id)}</article>)}
+                  </details>)}
                   {["Termin", "Turnier", "Meisterschaft"].map((k) => (
                     <details key={k}>
                       <summary>{k}</summary>
