@@ -1,3 +1,4 @@
+import {writeAuditLog} from "@/lib/audit";
 import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import {
@@ -31,7 +32,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   return handleRoute(async () => {
-    await requirePermission("bookings.manage");
+    const admin=await requirePermission("bookings.manage");
     const body = (await request.json().catch(() => null)) as
       | {
           name?: string;
@@ -98,6 +99,7 @@ export async function POST(request: NextRequest) {
         return created;
       });
 
+      await writeAuditLog({actorUserId:admin.id,action:"MANUAL_BOOKING",entityType:"Booking",entityId:booking.id,request});
       return NextResponse.json({ booking: serializeBooking(booking) });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {

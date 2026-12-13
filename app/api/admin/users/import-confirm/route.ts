@@ -1,3 +1,4 @@
+import {writeAuditLog} from "@/lib/audit";
 import { NextRequest, NextResponse } from "next/server";
 import type { CsvImportUser } from "@/lib/admin-user-csv";
 import { handleRoute, jsonError } from "@/lib/http";
@@ -15,7 +16,7 @@ function dateOrNull(value?: string | null) {
 
 export async function POST(request: NextRequest) {
   return handleRoute(async () => {
-    await requirePermission("members.write");
+    const admin=await requirePermission("members.write");
     const body = (await request.json().catch(() => null)) as { rows?: CsvImportUser[] } | null;
 
     if (!Array.isArray(body?.rows) || !body.rows.length || body.rows.length > 500) {
@@ -65,6 +66,7 @@ export async function POST(request: NextRequest) {
       }
     });
 
+    await writeAuditLog({actorUserId:admin.id,action:"MEMBER_IMPORT",entityType:"User",details:{created,updated},request});
     return NextResponse.json({ created, updated });
   });
 }

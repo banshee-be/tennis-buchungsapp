@@ -428,7 +428,7 @@ export function BookingBoard({initial}:{initial?:{date:string;time:string;court:
   const slotDurationMinutes = activeDay?.settings.slotDurationMinutes ?? displayDays[0]?.settings.slotDurationMinutes ?? 30;
   const maxDurationMinutes = activeDay?.settings.maxBookingDurationMinutes ?? displayDays[0]?.settings.maxBookingDurationMinutes ?? 480;
   const selectedCourt=activeDay?.courts.find(c=>c.id===selection?.courtId);
-  const price=selectedCourt&&selection?courtQuote(selectedCourt,activeDay.settings.externalHourlyRateCents,durationMinutes,minutesFromTime(selection.time)-activeDay.settings.openingHour*60,false,rackets,lighting)??0:Math.round((activeDay?.settings.externalHourlyRateCents??0)*durationMinutes/60);
+  const price=selectedCourt&&selection?courtQuote(selectedCourt,activeDay.settings.externalHourlyRateCents,durationMinutes,minutesFromTime(selection.time)-activeDay.settings.openingHour*60,false,rackets,lighting,activeDay.settings.openingHour)??0:Math.round((activeDay?.settings.externalHourlyRateCents??0)*durationMinutes/60);
   const durationIsValid =
     Number.isInteger(durationMinutes) &&
     durationMinutes > 0 &&
@@ -836,8 +836,9 @@ export function BookingBoard({initial}:{initial?:{date:string;time:string;court:
           setMessage("Kein freier Termin in der Ansicht.");
         }}>Nächster freier Termin</button>
         {isVerifiedMember&&people.length>0&&<details><summary>Mitspieler ({players.length}/3)</summary>{people.map(p=><label key={p.id} style={{display:"block"}}><input type="checkbox" checked={players.includes(p.id)} disabled={players.length>=3&&!players.includes(p.id)} onChange={e=>setPlayers(e.target.checked?[...players,p.id]:players.filter(i=>i!==p.id))}/> {p.name}</label>)}</details>}
-        {selectedCourt&&isExternal&&selectedCourt.rentalCents>0&&<label>Leihschläger · {euro(selectedCourt.rentalCents)} pro Stück<input type="number" min={0} max={4} value={rackets} onChange={e=>rent(Number(e.target.value))}/></label>}
+        {selectedCourt&&isExternal&&selectedCourt.rentalCents>0&&selectedCourt.racketStock!==0&&<label>Leihschläger · {euro(selectedCourt.rentalCents)} pro Stück<input type="number" min={0} max={Math.min(4,selectedCourt.racketStock??4)} value={rackets} onChange={e=>rent(Number(e.target.value))}/></label>}
         {selectedCourt&&isExternal&&selectedCourt.lightCents>0&&<label><input type="checkbox" checked={lighting} onChange={e=>light(e.target.checked)}/> Flutlicht · {euro(selectedCourt.lightCents)}</label>}
+        {selectedCourt?.sport==="PADEL"&&!!selectedCourt.peakRate&&isExternal&&<small>Hauptzeit {selectedCourt.peakFrom}–{selectedCourt.peakTo} Uhr · {euro(selectedCourt.peakRate)}/h</small>}
         {selection&&<CourtWeather date={selection.date} time={selection.time}/>}
         </div>
 
@@ -972,6 +973,7 @@ export function BookingBoard({initial}:{initial?:{date:string;time:string;court:
           </div>
         </div>
 
+        {availabilities[0]?.courts.some(c=>c.sport==="PADEL"&&c.isActive)&&<div className="club-row">{["ALL","TENNIS","PADEL"].map(v=><button type="button" key={v} aria-pressed={sport===v} onClick={()=>{setSport(v);setSelection(null)}}>{v==="ALL"?"Alle Plätze":v==="PADEL"?"Padel":"Tennis"}</button>)}</div>}
         <nav className="quick-days" aria-label="Nächste sieben Tage">{Array.from({length:7},(_,i)=>{
           const d=addDays(today(),i);
           return <button type="button" key={d} aria-pressed={selectedDate===d} onClick={()=>{selectViewMode("day");chooseDate(d)}}><span>{i===0?"Heute":formatDate(d,{weekday:"short"})}</span><strong>{d.slice(-2)}</strong></button>

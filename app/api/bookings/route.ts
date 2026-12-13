@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
     if(!Array.isArray(players)||players.length>3||players.some(p=>typeof p!=="string"||p===user.id))return jsonError("Maximal drei Mitspieler auswählen.");
     if(players.length&&(!isMember||await prisma.user.count({where:{id:{in:players},passwordHash:{not:null},isActive:true,lifecycleStatus:"ACTIVE",archivedAt:null,membershipType:"MEMBER",membershipStatus:"VERIFIED"}})!==players.length))return jsonError("Mitspieler nicht verfügbar.");
     const rackets=body.rackets??0,lighting=body.lighting===true;
-    const amountCents=courtQuote(court,settings.externalHourlyRateCents,parsed.durationMinutes,parsed.startMinutes-settings.openingHour*60,isMember,rackets,lighting);
+    const amountCents=courtQuote(court,settings.externalHourlyRateCents,parsed.durationMinutes,parsed.startMinutes-settings.openingHour*60,isMember,rackets,lighting,settings.openingHour);
     if(amountCents===null)return jsonError("Bitte Platzzeiten und Ausstattung prüfen.");
     let bookingIdForCleanup: string | null = null;
     const isAdmin = hasPermission(user.role, "bookings.manage");
@@ -122,6 +122,12 @@ export async function POST(request: NextRequest) {
     try {
       const result = await prisma.$transaction(async (tx) => {
         await releaseExpiredPendingBookings(tx);
+        if(rackets&&court.racketStock!=null){
+          await tx.$queryRaw`SELECT id FROM "Court" WHERE id=${court.id} FOR UPDATE`;
+          const available=await tx.court.findUniqueOrThrow({where:{id:court.id}});
+          const reserved=await tx.booking.aggregate({where:{courtId:court.id,startTime:{lt:parsed.end},endTime:{gt:parsed.start},status:{in:["PENDING","CONFIRMED"]}},_sum:{rackets:true}});
+          if((reserved._sum.rackets??0)+rackets>(available.racketStock??0))throw new Error("Nicht genügend Leihschläger verfügbar.");
+        }
         await assertCourtCanBeBooked(tx, Number(body.courtId), parsed.start, parsed.end);
 
         const booking = await tx.booking.create({

@@ -490,3 +490,21 @@ function slug(value: string) {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 }
+
+// Refresh only an existing player's rating. Never deactivate a roster on an empty response.
+export async function refreshLevels(){
+ const teams=await prisma.team.findMany({where:{source:NULIGA_SOURCE,players:{some:{isActive:true}}},select:{id:true,sourceUrl:true},take:30});
+ for(const team of teams){
+ const url=new URL(team.sourceUrl);
+ if(url.origin!=="https://htv.liga.nu"||url.pathname!==new URL(NULIGA_CLUB_URL).pathname||url.searchParams.get("club")!=="24835")continue;
+ try{
+ const r=await fetch(url,{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(3000)});
+ if(!r.ok)continue;
+ const players=parsePlayers(cheerio.load(await r.text()),team.sourceUrl);
+ for(const p of players){
+ if(!p.lk||!(p.nuLigaId||p.licenseNumber))continue;
+ await prisma.teamPlayer.updateMany({where:{teamId:team.id,importKey:makeImportKey(team.id,p),isActive:true,OR:[{lk:null},{lk:{not:p.lk}}]},data:{lk:p.lk,lastImportedAt:new Date()}})
+ }
+ }catch{console.warn("LK-Aktualisierung ausstehend")}
+ }
+}

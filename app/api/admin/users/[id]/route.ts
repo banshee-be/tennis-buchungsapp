@@ -62,7 +62,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
           isActive?: boolean;
           role?: "USER" | "ADMIN" | "SUPER_ADMIN" | "MEMBER_MANAGER" | "SPORTS_MANAGER" | "TREASURER" | "COURT_MANAGER";
           name?: string;
-          email?:string; birthYear?:number|null;
+          registryGender?:string|null; email?:string; birthYear?:number|null;
         }
       | null;
 
@@ -101,6 +101,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       return jsonError("Du darfst Administratorkonten nicht verwalten.", 403);
     }
 
+    if(body.registryGender!=null&&!["m","w","d"].includes(body.registryGender))return jsonError("Angabe prüfen.");
     const contact=typeof body.email==="string"?body.email.trim().toLowerCase():"";
     const changeEmail=contact && contact!==existing.email.toLowerCase();
     if(changeEmail){
@@ -136,6 +137,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
 
     const user = await prisma.$transaction(async (tx) => {
       const updated = await tx.user.update({ where: { id,...(changeEmail?{email:existing.email,passwordHash:null,selfRegisteredAt:null,role:"USER"}:{}) }, data: {
+        registryGender:body.registryGender,
         email:changeEmail?contact:undefined,
         birthYear:body.birthDate?optionalDate(body.birthDate)?.getUTCFullYear():body.birthYear,
         name: body.name?.trim() || undefined,

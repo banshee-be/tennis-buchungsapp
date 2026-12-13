@@ -20,6 +20,7 @@ export function CourtWeather({ date, time }: { date: string; time: string }) {
   const i = weather?.time?.indexOf(date + "T" + time.slice(0, 2) + ":00") ?? -1;
   return (
     <small>
+      {weather&&i>=0&&weather.precipitation_probability[i]>=65&&<strong>Erhöhtes Regenrisiko · </strong>}
       {weather && i >= 0
         ? weather.temperature_2m[i] +
           " °C · " +

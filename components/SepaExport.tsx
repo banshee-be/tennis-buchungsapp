@@ -1,12 +1,13 @@
 "use client";
 import { useState } from "react";
-import { sepaFile, type Debit } from "@/lib/sepa";
+import { batchSepa,sepaFile, type Debit } from "@/lib/sepa";
 export function SepaExport() {
+  const [basket,collect]=useState<{fee:Debit;fields:Record<string,string>}[]>([]);
   const [items, set] = useState<Debit[]>(),
     [msg, show] = useState("");
   return (
     <section className="club-panel">
-      <h2>SEPA-Einzellastschrift</h2>
+      <h2>SEPA-Lastschriften</h2>
       <p>
         Deutsche Konten · Mandat und Einreichungsfrist bei der Bank prüfen.
         Bankdaten bleiben im Browser.
@@ -35,7 +36,14 @@ export function SepaExport() {
                     string
                   >;
                 const fee = items.find((i) => i.id === fields.fee)!;
-                const xml = sepaFile(fee, fields);
+                sepaFile(fee,fields);
+                const all=[...basket,{fee,fields}];
+                const xml=batchSepa(all);
+                if((e.nativeEvent as SubmitEvent).submitter?.getAttribute("value")==="add"){
+                collect(all);form.reset();for(const k of ["creditor","creditorId","creditorIban","due"])(form.elements.namedItem(k) as HTMLInputElement).value=fields[k];
+                show("Für die Sammeldatei vorgemerkt.");return;
+                }
+                collect([]);
                 const a = document.createElement("a");
                 a.href = URL.createObjectURL(
                   new Blob([xml], { type: "application/xml" }),
@@ -99,9 +107,11 @@ export function SepaExport() {
               <input type="checkbox" required /> Gültiges Mandat und Betrag
               geprüft
             </label>
-            <button>XML herunterladen</button>
+            <button value="add">Zur Sammeldatei hinzufügen</button>
+            <button value="download">Mit aktuellem Beitrag herunterladen ({basket.length+1})</button>
           </form>
         ))}
+      {basket.length>0&&<><p>Vorgemerkt: {basket.map(x=>x.fee.name).join(", ")}</p><button type="button" onClick={()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([batchSepa(basket)],{type:"application/xml"}));a.download="Vereinsbeitraege.xml";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);collect([]);show("XML erstellt. Bitte im Bankprogramm prüfen.")}}>Nur vorgemerkte Beiträge herunterladen</button><button type="button" onClick={()=>{collect([]);show("")}}>Auswahl leeren</button></>}
       <p role="status">{msg}</p>
     </section>
   );

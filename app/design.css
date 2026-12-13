@@ -548,3 +548,11 @@ body {
   color: white;
   font-weight: 650;
 }
+.ops-top,.ops-message{grid-column:1/-1}
+.ops-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.ops-top h2,.ops-top p{margin:0 0 6px}
+.ops-message{position:sticky;top:88px;z-index:4}
+.club-panel input[type=checkbox]{width:auto;margin-right:8px}
+.club-panel a{font-weight:650;color:var(--green)}
+.club-panel details[open] summary{margin-bottom:10px}
+@media print{.site-header,.site-footer,.club-mobile,.club-panel form,.club-row,.club-panel button{display:none!important}.club-grid{display:block}.club-panel{break-inside:avoid}}

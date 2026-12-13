@@ -357,9 +357,11 @@ export async function POST(req: NextRequest) {
         item.state === "CREDITED"
       )
         return denied();
+      if(item.kind==="Anmeldung"&&await db.clubRecord.findUnique({where:{kind_key:{kind:"bracket",key:item.ref}}}))return invalid();
       await db.clubEntry.deleteMany({
         where: { id: ref, userId: id, state: { not: "CREDITED" } },
       });
+      await log(ref);
       return ok("Entfernt.");
     }
     if (action === "Check-in" || action === "Fehltermin") {
@@ -376,7 +378,7 @@ export async function POST(req: NextRequest) {
         )
           return invalid();
         await db.booking.update({
-          where: { id: ref },
+          where: { id: ref,status:"CONFIRMED" },
           data: { checkedInAt: new Date(), noShow: false },
         });
       } else {
@@ -627,6 +629,7 @@ export async function POST(req: NextRequest) {
               })
             : null;
         if (!event && !match) return invalid();
+        if(match&&await db.clubRecord.findUnique({where:{kind_key:{kind:"bracket",key:ref}}}))return jsonError("Bereits ausgelost. Bitte die Turnierleitung kontaktieren.",409);
         label = event ? event.homeTeam + " – " + event.awayTeam : match!.title;
         entryState = state;
       } else if (action === "Warteliste") {
@@ -693,6 +696,8 @@ export async function POST(req: NextRequest) {
         if (!member || !starts || starts < now) return invalid();
         target = id;
         label = "Kündigungswunsch";
+        const rule=(await db.clubRecord.findUnique({where:{kind_key:{kind:"config",key:"notice"}}}))?.value as {days:number}|undefined;
+        if(rule&&+starts<+new Date(now.toISOString().slice(0,10))+rule.days*86400000)label+=" · Frist prüfen";
       } else if (
         action === "Schaden" ||
         action === "Dokument" ||

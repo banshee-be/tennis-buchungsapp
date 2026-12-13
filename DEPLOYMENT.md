@@ -592,3 +592,13 @@ Node.js-Server benoetigt? **Ja.**
 - Next.js Static Exports: https://nextjs.org/docs/app/guides/static-exports
 - Next.js Self-Hosting: https://nextjs.org/docs/app/guides/self-hosting
 - WordPress Custom HTML Block: https://wordpress.org/documentation/article/custom-html-block/
+
+## Vereinszentrale
+
+Unter /verein?bereich=Zentrale können berechtigte Vereinsrollen die Beitragsordnung pflegen und fehlende Beitragskonten nach Vorschau anlegen. Der Einzelbetrag hat Vorrang. Arbeitsersatzgebühren werden separat ausgewiesen. Die Kassenübersicht ist eine interne Übersicht nach Beitragsjahr. HTV-Datei und SEPA-Sammeldatei vor Weitergabe auf Vollständigkeit bzw. mit dem Bankprogramm prüfen. Die Anwendung übermittelt diese Dateien nicht.
+
+CLUB_ADMIN_MFA=true verlangt bei der ersten Anmeldung ein persönliches Gerät zur Passkey-Einrichtung. Anschließend unter Profil einen zweiten Passkey auf einem unabhängigen Gerät hinzufügen. Bei Verlust aller Schlüssel ist eine manuelle Identitätsprüfung und Rücksetzung durch den technischen Betreiber nötig.
+
+CLUB_CHECKIN_GRACE_MINUTES leer lassen, solange die Check-in-Pflicht nicht kommuniziert und die Anlage nicht besetzt ist. Bei Aktivierung werden laufende kostenlose Mitgliederbuchungen ohne Check-in nach der Frist beim nächsten Kalenderabruf freigegeben. Keine rückwirkende Aktivierung während des Spielbetriebs. CLUB_DUES_REMINDERS=true aktiviert monatliche Erinnerungen im täglichen Lauf. Keine automatische Bankeinreichung.
+
+Der lokale macOS-Dienst de.marbach.tve.club-backup führt scripts/club-backup.mjs täglich um 04:35 Uhr im angemeldeten Benutzerkonto aus. Arbeitsverzeichnis, Node, Projektabhängigkeiten und .env mit DATABASE_URL müssen verfügbar sein. Ergebnisse liegen in ~/Library/Application Support/TVE-Backup. Die Anwendungstabellen werden in einem konsistenten Leselauf über Neon exportiert und verschlüsselt. Jede Sicherung wird vor Freigabe mit PGlite geprüft. Die Datei backup.key muss unabhängig vom Rechner sicher verwahrt werden. Eine Sicherung erneut mit node scripts/club-backup.mjs /Pfad/zur/Datei.tve prüfen. Dieser Befehl stellt ausschließlich in einer temporären Datenbank wieder her. Kein Ersatz für extern gesicherte Schlüssel, offsite Kopien oder vollständige PostgreSQL-Backups inklusive Rollen. Aufbewahrung und Speicherbedarf überwachen.

@@ -66,13 +66,13 @@ export function toSessionUser(
 }
 
 export async function createSession(
-  user: Pick<User, "id" | "role" | "sessionVersion">
+  user: Pick<User, "id" | "role" | "sessionVersion">, secondFactor=false
 ) {
   const maxAge = hasPermission(user.role, "admin.access") ? 12 * 60 * 60 : 14 * 24 * 60 * 60;
   const issuedAt = Math.floor(Date.now() / 1000);
   const payload = Buffer.from(JSON.stringify({
     id: user.id,
-    version: user.sessionVersion,
+    version: user.sessionVersion, secondFactor,
     issuedAt,
     expiresAt: issuedAt + maxAge
   })).toString("base64url");
@@ -108,7 +108,7 @@ export async function readSession(): Promise<SessionUser | null> {
     return null;
   }
 
-  let claims: { id?: string; version?: number; expiresAt?: number } | null;
+  let claims: { secondFactor?:boolean; id?: string; version?: number; expiresAt?: number } | null;
   try {
     claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
   } catch {
@@ -119,6 +119,7 @@ export async function readSession(): Promise<SessionUser | null> {
     return null;
   }
   const user = await prisma.user.findUnique({ where: { id: claims.id } });
+  if(user&&process.env.CLUB_ADMIN_MFA==="true"&&hasPermission(user.role,"admin.access")&&claims.secondFactor!==true)return null;
   return user && user.passwordHash && isAccountActive(user) && user.sessionVersion === claims.version
     ? toSessionUser(user)
     : null;

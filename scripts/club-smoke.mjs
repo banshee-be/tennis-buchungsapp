@@ -36,7 +36,14 @@ try {
     });
   await client.court.create({ data: { name: "Platz A" } });
   await client.settings.create({ data: { id: "default" } });
-      await client.registryReview.create({data:{name:"Test Name",ref:"check",reason:"Prüfen",birthYear:1987}});
+  await client.registryReview.create({
+    data: {
+      name: "Test Name",
+      ref: "check",
+      reason: "Prüfen",
+      birthYear: 1987,
+    },
+  });
   await client.$disconnect();
   await db.exec("DEALLOCATE ALL");
   app = spawn(
@@ -110,6 +117,8 @@ try {
     if (role === "user") {
       await call("club", { action: "Regensperre", minutes: 60 }, 400);
       await call("admin/statistics", null, 403);
+      await call("operations", { action: "rates", rates: { work: 200 } }, 403);
+      assert.equal((await call("operations")).people.length, 0);
       await call("club", { action: "Meldung", title: "Test" }, 403);
       await call("club", { action: "Ergebnis", title: "Test" }, 403);
       const booking = await call("bookings", {
@@ -145,6 +154,18 @@ try {
       );
     }
     if (role === "admin") {
+      await call("operations", {
+        action: "rates",
+        rates: { work: 1000, FULL_MEMBER: 2200 },
+      });
+      await call("operations", { action: "poll", title: "Sommerfest?" });
+      const testOps = await call("operations");
+      assert.equal(testOps.rates.work, 1000);
+      assert.equal(testOps.reports.length, 2);
+      const vote = { action: "vote", ref: testOps.feed[0].id, choice: "YES" };
+      await call("operations", vote);
+      await call("operations", vote);
+      assert.equal((await call("operations")).feed[0].yes, 1);
       const offline = (await call("admin/users", { name: "Mia Muster" }, 201))
         .user;
       const path = "admin/users/" + offline.id;
@@ -155,12 +176,20 @@ try {
         200,
         "PATCH",
       );
-      await call("admin/users/registry",{id:offline.id,ref:"check",name:"Test Name"});
-      await call("admin/users/registry",{id:offline.id,ref:"check",name:"Test Name"},409);
+      await call("admin/users/registry", {
+        id: offline.id,
+        ref: "check",
+        name: "Test Name",
+      });
+      await call(
+        "admin/users/registry",
+        { id: offline.id, ref: "check", name: "Test Name" },
+        409,
+      );
       const profile = (await call("admin/users")).users.find(
         (u) => u.id === offline.id,
       );
-      assert.equal(profile.registryRef,"check");
+      assert.equal(profile.registryRef, "check");
       assert.equal(profile.hasAccount, false);
       assert.equal(profile.email, "");
       assert.equal(profile.birthYear, 1987);

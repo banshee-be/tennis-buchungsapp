@@ -1,3 +1,4 @@
+import {releaseMissed} from "@/lib/operations";
 import { NextRequest, NextResponse } from "next/server";
 import { releaseExpiredPendingBookings } from "@/lib/bookings";
 import { handleRoute, jsonError } from "@/lib/http";
@@ -9,6 +10,7 @@ import { readSession } from "@/lib/session";
 export async function GET(request: NextRequest) {
   return handleRoute(async () => {
     await releaseExpiredPendingBookings(prisma);
+    await releaseMissed();
 
     const date = request.nextUrl.searchParams.get("date") ?? isoDate();
 
@@ -86,6 +88,7 @@ export async function GET(request: NextRequest) {
       return {
         id: court.id,
         name: court.name,
+        peakRate:court.peakRate,peakFrom:court.peakFrom,peakTo:court.peakTo,racketStock:court.racketStock,
         sport:court.sport, hourlyRateCents:court.hourlyRateCents, lightCents:court.lightCents,
         rentalCents:court.rentalCents,slotMinutes:court.slotMinutes,
         isActive: court.isActive,

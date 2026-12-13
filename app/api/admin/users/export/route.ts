@@ -1,3 +1,4 @@
+import {writeAuditLog} from "@/lib/audit";
 import {isRegistryEmail} from "@/lib/registry";
 import { NextResponse } from "next/server";
 import { toCsv } from "@/lib/admin-user-csv";
@@ -36,6 +37,7 @@ export async function GET() {
       }
     });
 
+    await writeAuditLog({actorUserId:admin.id,action:"MEMBER_EXPORT",entityType:"User",details:{count:users.length}});
     const csv = toCsv([
       [
         "Name",

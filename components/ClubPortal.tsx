@@ -1,4 +1,5 @@
 "use client";
+import {Operations} from "./Operations";
 import {LeagueResults} from "@/components/LeagueResults";
 import {
   useEffect,
@@ -127,6 +128,7 @@ function field(
   );
 }
 export function ClubPortal() {
+  const [level,filterLevel]=useState("");
   const [data, set] = useState<Data>(),
     [message, show] = useState(""),
     [busy, lock] = useState(false),
@@ -153,7 +155,7 @@ export function ClubPortal() {
     refresh();
     window.addEventListener("session-changed", refresh);
     const area=new URLSearchParams(location.search).get("bereich");
-    if(area==="Termine"||area==="Verwaltung") select(area);
+    if(area==="Zentrale"||area==="Termine"||area==="Verwaltung") select(area);
     const token = new URLSearchParams(location.search).get("check");
     if (token) {
       scan(token);
@@ -419,6 +421,7 @@ export function ClubPortal() {
           "Spielen",
           "Termine",
           "Profil",
+          ...(member||can("admin.access")?["Zentrale"]:[]),
           ...(can("admin.access") ? ["Verwaltung"] : []),
         ].map((t) => (
           <button
@@ -439,6 +442,7 @@ export function ClubPortal() {
         </p>
       )}
       <div className="club-grid">
+        {tab==="Zentrale"&&(member||can("admin.access"))&&<Operations key={s.id} member={member} permissions={s.permissions} matches={matches} entries={entries}/>}
         {tab === "Start" && (
           <>
             {section(
@@ -723,7 +727,7 @@ export function ClubPortal() {
                     {note}
                   </>,
                 )}
-                {list(["Spielersuche"])}
+                <label>Nach Spielstärke oder Wunschzeit filtern<input value={level} onChange={e=>filterLevel(e.target.value)}/></label>{list(["Spielersuche"],entries.filter(e=>(e.title+" "+e.note).toLowerCase().includes(level.toLowerCase())))}
               </>,
             )}
             {section(

@@ -175,6 +175,10 @@ model Court {
   slots     BookingSlot[]
   blocks    CourtBlock[]
   sport     String @default("TENNIS")
+  peakRate Int?
+  peakFrom Int?
+  peakTo Int?
+  racketStock Int?
   hourlyRateCents Int?
   lightCents Int @default(0)
   rentalCents Int @default(0)
@@ -476,4 +480,13 @@ model RegistryReview {
   birthYear Int?
   gender String?
   reason String
+}
+
+model ClubRecord {
+  id String @id @default(cuid())
+  kind String
+  key String
+  value Json
+  createdAt DateTime @default(now())
+  @@unique([kind,key])
 }

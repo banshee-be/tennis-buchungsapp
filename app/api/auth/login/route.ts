@@ -49,6 +49,7 @@ export async function POST(request: NextRequest) {
   if (hasPermission(user.role,"admin.access") && await prisma.passkey.count({where:{userId:user.id}})) {
     return begin(user,"login");
   }
+  if(hasPermission(user.role,"admin.access")&&process.env.CLUB_ADMIN_MFA==="true")return begin(user,"enroll");
   await createSession(user);
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   await writeAuditLog({ actorUserId: user.id, action: "LOGIN_SUCCEEDED", entityType: "User", entityId: user.id, request });

@@ -102,7 +102,9 @@ export function Header({ clubName }: { clubName: string }) {
     }
 
     if (data.challengeId) {
-      try { data.user = (await (await import("@/lib/passkey-client")).verifyCredential(data)).user; }
+      try {
+        if(data.enroll&&!window.confirm("Für die Verwaltung ist ein Passkey erforderlich. Jetzt auf diesem Gerät einrichten?")){setMessage("Bitte erneut anmelden und Passkey einrichten.");return}
+        data.user = (await (await import("@/lib/passkey-client")).verifyCredential(data,!!data.enroll)).user; }
       catch { setMessage("Passkey nicht bestätigt. Bitte erneut anmelden."); return; }
     }
     setUser(data.user);

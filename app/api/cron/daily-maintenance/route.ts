@@ -1,3 +1,4 @@
+import {dailyOperations} from "@/lib/operations";
 import { leagueFeed } from "@/lib/league-feed";
 import { runDailyMaintenance } from "@/lib/maintenance";
 
@@ -9,11 +10,12 @@ export async function GET(request: Request) {
     return Response.json({ error: "Nicht autorisiert." }, { status: 401 });
   }
 
-  const [result, nuLigaResults] = await Promise.all([
+  const [result, nuLigaResults, operations] = await Promise.all([
     runDailyMaintenance(),
     leagueFeed()
       .then((feed) => feed.scores.length)
       .catch(() => null),
+    dailyOperations().then(()=>true).catch(()=>false),
   ]);
-  return Response.json({ ok: true, nuLigaResults, ...result });
+  return Response.json({ ok: true, operations, nuLigaResults, ...result });
 }

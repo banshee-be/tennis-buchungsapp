@@ -1054,7 +1054,7 @@ export function AdminDashboard() {
       {activeTab === "Übersicht" ? (
         <div className="admin-overview">
 
-          <div className="admin-shortcuts">
+          <div className="admin-shortcuts"><Link className="button primary" href="/verein?bereich=Zentrale">Vereinszentrale öffnen ↗</Link>
             {visibleTabs.filter(t=>t!=="Übersicht").map(t=><button type="button" key={t} onClick={()=>setActiveTab(t)}>{t==="Mitglieder"?dashboardStats.pendingMembers===1?"1 offener Mitgliedsantrag":dashboardStats.pendingMembers+" offene Mitgliedsanträge":t==="Buchungen"?dashboardStats.today===1?"1 Buchung heute":dashboardStats.today+" Buchungen heute":t==="Plätze & Sperren"?"Sperren verwalten":"Buchungsregeln bearbeiten"} ↗</button>)}
           </div>
           <div className="admin-metric-grid">
@@ -1941,6 +1941,7 @@ export function AdminDashboard() {
                 </label>
               </div>
               <div className="form-row">
+                {permissions.includes("members.write")&&<label>Geschlecht laut Vereinsdaten<select value={userDraft.registryGender??""} onChange={e=>updateDraft({registryGender:e.target.value||null})}><option value="">Offen</option><option value="w">Weiblich</option><option value="m">Männlich</option><option value="d">Divers</option></select></label>}
                 <label>Geburtsjahr<input type="number" min={1900} max={new Date().getFullYear()} disabled={!!userDraft.birthDate} value={userDraft.birthDate?dateInputValue(userDraft.birthDate).slice(0,4):userDraft.birthYear??""} onChange={e=>updateDraft({birthYear:e.target.value?Number(e.target.value):null})}/></label>
                 {editingUser.registryRef&&<small>HTV 2026 · {editingUser.registryRef.includes("supplement")?"Nachtrag":"Bestand"} · Zeile {editingUser.registryRef.split(":").pop()} {editingUser.registryGender}</small>}
                 <label>Geburtsdatum<input type="date" value={dateInputValue(userDraft.birthDate)} onChange={(event) => updateDraft({ birthDate: event.target.value || null })} /></label>

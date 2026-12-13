@@ -72,3 +72,36 @@ export function sepaFile(fee: Debit, fields: Record<string, string>) {
 <DrctDbtTxInf><PmtId><EndToEndId>${xml(fee.id)}</EndToEndId></PmtId><InstdAmt Ccy="EUR">${amount}</InstdAmt><DrctDbtTx><MndtRltdInf><MndtId>${xml(mandate)}</MndtId><DtOfSgntr>${signed}</DtOfSgntr></MndtRltdInf></DrctDbtTx>
 <DbtrAgt>${agent}</DbtrAgt><Dbtr><Nm>${xml(debtor)}</Nm></Dbtr><DbtrAcct><Id><IBAN>${iban}</IBAN></Id></DbtrAcct><RmtInf><Ustrd>Mitgliedsbeitrag ${fee.year}</Ustrd></RmtInf></DrctDbtTxInf></PmtInf></CstmrDrctDbtInitn></Document>`;
 }
+
+export function batchSepa(
+  items: { fee: Debit; fields: Record<string, string> }[],
+) {
+  if (
+    !items.length ||
+    new Set(items.map((x) => x.fee.id)).size !== items.length
+  )
+    throw Error("Jeden Beitrag nur einmal auswählen.");
+  const first = items[0].fields;
+  if (
+    items.some(({ fields: f }) =>
+      ["creditor", "creditorId", "creditorIban"].some((k) => f[k] !== first[k]),
+    )
+  )
+    throw Error("Vereinsdaten müssen übereinstimmen.");
+  const docs = items.map(({ fee, fields }) => sepaFile(fee, fields));
+  const sum = items.reduce((a, x) => a + x.fee.cents, 0);
+  const header = docs[0]
+    .split("<PmtInf>")[0]
+    .replace("<NbOfTxs>1</NbOfTxs>", "<NbOfTxs>" + items.length + "</NbOfTxs>")
+    .replace(
+      /<CtrlSum>.*?<\/CtrlSum>/,
+      "<CtrlSum>" + (sum / 100).toFixed(2) + "</CtrlSum>",
+    );
+  return (
+    header +
+    docs
+      .map((d) => d.slice(d.indexOf("<PmtInf>"), d.indexOf("</PmtInf>") + "</PmtInf>".length))
+      .join("") +
+    "</CstmrDrctDbtInitn></Document>"
+  );
+}
