@@ -22,6 +22,7 @@ import QRCode from "qrcode";
 
 const person = { id: true, name: true };
 const active = {
+  passwordHash:{not:null},
   isActive: true,
   lifecycleStatus: "ACTIVE",
   archivedAt: null,

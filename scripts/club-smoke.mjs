@@ -36,6 +36,7 @@ try {
     });
   await client.court.create({ data: { name: "Platz A" } });
   await client.settings.create({ data: { id: "default" } });
+      await client.registryReview.create({data:{name:"Test Name",ref:"check",reason:"Prüfen",birthYear:1987}});
   await client.$disconnect();
   await db.exec("DEALLOCATE ALL");
   app = spawn(
@@ -75,9 +76,14 @@ try {
     await delay(200);
   }
   let cookie = "";
-  async function call(path, body, status = 200) {
+  async function call(
+    path,
+    body,
+    status = 200,
+    method = body ? "POST" : "GET",
+  ) {
     const r = await fetch(base + "/api/" + path, {
-      method: body ? "POST" : "GET",
+      method,
       headers: { origin: base, "content-type": "application/json", cookie },
       body: body ? JSON.stringify(body) : undefined,
     });
@@ -139,6 +145,30 @@ try {
       );
     }
     if (role === "admin") {
+      const offline = (await call("admin/users", { name: "Mia Muster" }, 201))
+        .user;
+      const path = "admin/users/" + offline.id;
+      await call("admin/users", { name: "Muster, Mia" }, 409);
+      await call(
+        path,
+        { birthYear: 1987, membershipStatus: "VERIFIED" },
+        200,
+        "PATCH",
+      );
+      await call("admin/users/registry",{id:offline.id,ref:"check",name:"Test Name"});
+      await call("admin/users/registry",{id:offline.id,ref:"check",name:"Test Name"},409);
+      const profile = (await call("admin/users")).users.find(
+        (u) => u.id === offline.id,
+      );
+      assert.equal(profile.registryRef,"check");
+      assert.equal(profile.hasAccount, false);
+      assert.equal(profile.email, "");
+      assert.equal(profile.birthYear, 1987);
+      assert(!(await call("club/players")).some((u) => u.id === offline.id));
+      await call(path + "/actions", { action: "invite" }, 400);
+      await call(path, { email: "user@example.invalid" }, 409, "PATCH");
+      await call(path, { email: "mia@example.invalid" }, 200, "PATCH");
+      await call(path, { email: "mia2@example.invalid" }, 403, "PATCH");
       await call("club", { action: "Meldung", title: "Testnachricht" });
       await call("club", { action: "Ergebnis", title: "A – B 4:2" });
       const home = await call("club/home");

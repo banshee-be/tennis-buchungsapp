@@ -1,3 +1,4 @@
+import {isRegistryEmail} from "@/lib/registry";
 import { NextResponse } from "next/server";
 import { toCsv } from "@/lib/admin-user-csv";
 import { handleRoute } from "@/lib/http";
@@ -40,7 +41,7 @@ export async function GET() {
         "Name",
         "E-Mail",
         "Telefonnummer",
-        "Geburtsdatum",
+        "Geburtsdatum", "Geburtsjahr", "HTV-Referenz", "Geschlecht laut HTV",
         "Straße",
         "Adresszusatz",
         "PLZ",
@@ -84,9 +85,10 @@ export async function GET() {
             : [];
         return [
         user.name,
-        user.email,
+        isRegistryEmail(user.email)?"":user.email,
         canManageMembers ? user.phoneNumber ?? "" : "",
         canManageMembers ? user.birthDate?.toISOString().slice(0, 10) ?? "" : "",
+        canManageMembers ? String(user.birthYear??""):"",canManageMembers?user.registryRef??"":"",canManageMembers?user.registryGender??"":"",
         canManageMembers ? user.street ?? "" : "",
         canManageMembers ? user.addressAdditional ?? "" : "",
         canManageMembers ? user.postalCode ?? "" : "",

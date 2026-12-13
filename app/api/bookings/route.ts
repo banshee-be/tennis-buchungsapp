@@ -84,7 +84,7 @@ export async function POST(request: NextRequest) {
     if(!court)return jsonError("Platz nicht gefunden.");
     const players=body.players??[];
     if(!Array.isArray(players)||players.length>3||players.some(p=>typeof p!=="string"||p===user.id))return jsonError("Maximal drei Mitspieler auswählen.");
-    if(players.length&&(!isMember||await prisma.user.count({where:{id:{in:players},isActive:true,lifecycleStatus:"ACTIVE",archivedAt:null,membershipType:"MEMBER",membershipStatus:"VERIFIED"}})!==players.length))return jsonError("Mitspieler nicht verfügbar.");
+    if(players.length&&(!isMember||await prisma.user.count({where:{id:{in:players},passwordHash:{not:null},isActive:true,lifecycleStatus:"ACTIVE",archivedAt:null,membershipType:"MEMBER",membershipStatus:"VERIFIED"}})!==players.length))return jsonError("Mitspieler nicht verfügbar.");
     const rackets=body.rackets??0,lighting=body.lighting===true;
     const amountCents=courtQuote(court,settings.externalHourlyRateCents,parsed.durationMinutes,parsed.startMinutes-settings.openingHour*60,isMember,rackets,lighting);
     if(amountCents===null)return jsonError("Bitte Platzzeiten und Ausstattung prüfen.");

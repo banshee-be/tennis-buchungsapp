@@ -1,3 +1,6 @@
+import {randomUUID} from "node:crypto";
+import {isValidEmail} from "@/lib/passwords";
+import {isRegistryEmail,registryName} from "@/lib/registry";
 import { NextRequest, NextResponse } from "next/server";
 import { handleRoute, jsonError } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
@@ -18,7 +21,7 @@ export async function GET() {
         name: true,
         email: true,
         phoneNumber: true,
-        birthDate: true,
+        birthDate: true, birthYear:true, registryRef:true, registryGender:true,
         street: true,
         addressAdditional: true,
         postalCode: true,
@@ -129,8 +132,13 @@ export async function GET() {
     });
 
     return NextResponse.json({
+      reviews:canManageMembers?await prisma.registryReview.findMany({orderBy:{ref:"asc"}}):[],
       users: users.map((user) => ({
         ...user,
+        email:isRegistryEmail(user.email)?"":user.email,
+        birthYear:canManageMembers?user.birthYear:null,
+        registryRef:canManageMembers?user.registryRef:null,
+        registryGender:canManageMembers?user.registryGender:null,
         phoneNumber: canManageMembers ? user.phoneNumber : null,
         street: canManageMembers ? user.street : null,
         addressAdditional: canManageMembers ? user.addressAdditional : null,
@@ -180,12 +188,14 @@ export async function POST(request: NextRequest) {
     const body = (await request.json().catch(() => null)) as { name?: string; email?: string; memberNumber?: string; phoneNumber?: string } | null;
     const name = body?.name?.trim();
     const email = body?.email?.trim().toLowerCase();
-    if (!name || !email || !email.includes("@")) return jsonError("Name und gültige E-Mail-Adresse sind erforderlich.");
+    if (!name || name.length>100 || (email && (!isValidEmail(email)||isRegistryEmail(email)||email.length>254))) return jsonError("Bitte Name und optionale E-Mail-Adresse prüfen.");
+    const names=await prisma.user.findMany({where:{archivedAt:null},select:{name:true}});
+    if(names.some(u=>registryName(u.name)===registryName(name)))return jsonError("Name bereits vorhanden. Bitte das bestehende Profil prüfen.",409);
 
     const duplicate = await prisma.user.findFirst({
       where: {
         OR: [
-          { email },
+          ...(email?[{email}]:[]),
           ...(body?.memberNumber?.trim() ? [{ memberNumber: body.memberNumber.trim() }] : [])
         ]
       },
@@ -196,7 +206,7 @@ export async function POST(request: NextRequest) {
     const user = await prisma.user.create({
       data: {
         name,
-        email,
+        email:email||randomUUID()+"@import.local",
         phoneNumber: body?.phoneNumber?.trim() || null,
         memberNumber: body?.memberNumber?.trim() || null,
         membershipType: "MEMBER",
@@ -207,6 +217,6 @@ export async function POST(request: NextRequest) {
       }
     });
     await writeAuditLog({ actorUserId: admin.id, action: "MEMBER_CREATED", entityType: "User", entityId: user.id, request });
-    return NextResponse.json({ user }, { status: 201 });
+    return NextResponse.json({ user:{id:user.id} }, { status: 201 });
   });
 }

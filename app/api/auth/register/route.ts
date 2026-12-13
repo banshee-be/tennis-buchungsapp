@@ -1,3 +1,4 @@
+import {registryName,isRegistryEmail} from "@/lib/registry";
 import { randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
@@ -32,7 +33,7 @@ export async function POST(request: NextRequest) {
     return jsonError("Bitte geben Sie Ihren Namen ein.");
   }
 
-  if (email.length > 254 || !isValidEmail(email)) {
+  if (isRegistryEmail(email) || email.length > 254 || !isValidEmail(email)) {
     return jsonError("Bitte geben Sie eine gültige E-Mail-Adresse ein.");
   }
 
@@ -40,6 +41,8 @@ export async function POST(request: NextRequest) {
   if (await prisma.user.findUnique({ where: { email }, select: { id: true } })) {
     return NextResponse.json({ message });
   }
+  const offline=await prisma.user.findMany({where:{archivedAt:null,passwordHash:null,email:{endsWith:"@import.local"}},select:{name:true}});
+  if(offline.some(u=>registryName(name)===registryName(u.name))) return NextResponse.json({message});
   const token = randomBytes(32).toString("base64url");
   try {
     await prisma.user.create({

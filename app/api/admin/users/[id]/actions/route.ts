@@ -1,3 +1,4 @@
+import {isRegistryEmail} from "@/lib/registry";
 import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { writeAuditLog } from "@/lib/audit";
@@ -58,6 +59,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     let emailStatus: string | null = null;
 
     if (body.action === "invite" || body.action === "password_reset") {
+      if(isRegistryEmail(user.email))return jsonError("Bitte zuerst eine echte E-Mail-Adresse hinterlegen.");
       const token = randomBytes(32).toString("base64url");
       await prisma.passwordResetToken.create({
         data: { userId: id, tokenHash: hashResetToken(token), expiresAt: new Date(now.getTime() + 60 * 60_000) }
@@ -85,7 +87,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           throw error;
         }
       } else emailStatus = "ALREADY_SENT";
-    } else if (body.action in emailKinds) {
+    } else if (body.action in emailKinds && !isRegistryEmail(user.email)) {
       const kind = emailKinds[body.action as keyof typeof emailKinds];
       const key = `member-${kind.toLowerCase()}-${id}-${user.updatedAt.toISOString()}`;
       const log = await prisma.memberEmail.create({ data: { userId: id, kind, idempotencyKey: key } });

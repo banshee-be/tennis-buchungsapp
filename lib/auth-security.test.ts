@@ -6,11 +6,11 @@ import { createSession, readSession } from "@/lib/session";
 import { middleware } from "@/middleware";
 
 const mocks = vi.hoisted(() => ({
-  find: vi.fn(), create: vi.fn(), token: vi.fn(), mail: vi.fn(), set: vi.fn(), get: vi.fn()
+  offline: vi.fn(), find: vi.fn(), create: vi.fn(), token: vi.fn(), mail: vi.fn(), set: vi.fn(), get: vi.fn()
 }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    user: { findUnique: mocks.find, create: mocks.create },
+    user: { findMany:mocks.offline, findUnique: mocks.find, create: mocks.create },
     passwordResetToken: { create: mocks.token }
   }
 }));
@@ -40,6 +40,7 @@ function request(path: string, origin = "https://club.example") {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.offline.mockResolvedValue([]);
   mocks.mail.mockResolvedValue(undefined);
   mocks.set.mockImplementation((_name, value) => mocks.get.mockReturnValue({ value }));
 });
@@ -87,4 +88,12 @@ it("rejects inactive, revoked and expired sessions", async () => {
 it("only accepts browser writes from the booking site", () => {
   expect(middleware(request("/api/bookings")).status).toBe(200);
   expect(middleware(request("/api/bookings", "https://other.example")).status).toBe(403);
+});
+
+it("does not create another login for a matching offline member", async () => {
+  mocks.find.mockResolvedValue(null);
+  mocks.offline.mockResolvedValue([{name:user.name}]);
+  expect((await register(request("/api/auth/register"))).status).toBe(200);
+  expect(mocks.create).not.toHaveBeenCalled();
+  expect(mocks.mail).not.toHaveBeenCalled();
 });

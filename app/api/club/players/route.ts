@@ -9,7 +9,7 @@ export async function GET() {
       prisma.user.findMany({
         where: {
           id: { not: s.id },
-          isActive: true,
+          isActive: true, passwordHash:{not:null},
           lifecycleStatus: "ACTIVE",
           archivedAt: null,
           membershipStatus: "VERIFIED",

@@ -1,3 +1,5 @@
+import {isRegistryEmail} from "@/lib/registry";
+import {isValidEmail} from "@/lib/passwords";
 import { NextRequest, NextResponse } from "next/server";
 import { handleRoute, jsonError } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
@@ -60,6 +62,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
           isActive?: boolean;
           role?: "USER" | "ADMIN" | "SUPER_ADMIN" | "MEMBER_MANAGER" | "SPORTS_MANAGER" | "TREASURER" | "COURT_MANAGER";
           name?: string;
+          email?:string; birthYear?:number|null;
         }
       | null;
 
@@ -98,6 +101,14 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       return jsonError("Du darfst Administratorkonten nicht verwalten.", 403);
     }
 
+    const contact=typeof body.email==="string"?body.email.trim().toLowerCase():"";
+    const changeEmail=contact && contact!==existing.email.toLowerCase();
+    if(changeEmail){
+      if(existing.passwordHash || existing.selfRegisteredAt || existing.role!=="USER" || !isRegistryEmail(existing.email))return jsonError("Anmeldeadresse kann hier nicht geändert werden.",403);
+      if(!isValidEmail(contact)||isRegistryEmail(contact)||contact.length>254)return jsonError("E-Mail-Adresse prüfen.");
+      if(await prisma.user.findFirst({where:{email:{equals:contact,mode:"insensitive"}}}))return jsonError("Adresse bereits vorhanden. Bitte bestehendes Konto prüfen.",409);
+    }
+    if(body.birthYear!=null&&(!Number.isInteger(body.birthYear)||body.birthYear<1900||body.birthYear>new Date().getFullYear()))return jsonError("Geburtsjahr prüfen.");
     if (body.role && !hasPermission(admin.role, "members.roles")) {
       return jsonError("Du darfst keine Rollen ändern.", 403);
     }
@@ -124,7 +135,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     }
 
     const user = await prisma.$transaction(async (tx) => {
-      const updated = await tx.user.update({ where: { id }, data: {
+      const updated = await tx.user.update({ where: { id,...(changeEmail?{email:existing.email,passwordHash:null,selfRegisteredAt:null,role:"USER"}:{}) }, data: {
+        email:changeEmail?contact:undefined,
+        birthYear:body.birthDate?optionalDate(body.birthDate)?.getUTCFullYear():body.birthYear,
         name: body.name?.trim() || undefined,
         phoneNumber: body.phoneNumber === null ? null : body.phoneNumber?.trim() || undefined,
         birthDate: optionalDate(body.birthDate),

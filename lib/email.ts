@@ -81,6 +81,7 @@ async function sendEmail({
   html?: string;
   idempotencyKey?: string;
 }) {
+  if ([to].flat().some(address=>/@import\.local$/i.test(address.trim())))throw Error("Keine Kontaktadresse hinterlegt.");
   if (process.env.VERCEL_ENV === "preview") throw new Error("Versand in Vorschauen deaktiviert.");
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM;

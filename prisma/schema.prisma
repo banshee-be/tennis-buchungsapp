@@ -28,6 +28,9 @@ model User {
   email            String           @unique
   phoneNumber      String?
   birthDate        DateTime?
+  birthYear        Int?
+  registryRef      String?          @unique
+  registryGender   String?
   street           String?
   addressAdditional String?
   postalCode       String?
@@ -465,4 +468,12 @@ model UserTeamPlayer {
   @@unique([userId, teamPlayerId])
   @@index([userId])
   @@index([teamPlayerId])
+}
+
+model RegistryReview {
+  ref String @id
+  name String
+  birthYear Int?
+  gender String?
+  reason String
 }

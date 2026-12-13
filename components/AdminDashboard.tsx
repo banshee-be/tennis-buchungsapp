@@ -29,6 +29,9 @@ type User = {
   role: "USER" | "ADMIN" | "SUPER_ADMIN" | "MEMBER_MANAGER" | "SPORTS_MANAGER" | "TREASURER" | "COURT_MANAGER";
   isActive: boolean;
   hasAccount?: boolean;
+  birthYear?:number|null;
+  registryRef?:string|null;
+  registryGender?:string|null;
   membershipType: "MEMBER" | "EXTERNAL";
   membershipStatus: "PENDING" | "VERIFIED" | "REJECTED";
   memberNumber?: string | null;
@@ -375,6 +378,7 @@ function formatDateLocal(value: string) {
 export function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<Tab>("Übersicht");
   const [bookings, setBookings] = useState<Booking[]>([]);
+  const [reviews,setReviews]=useState<{ref:string; name:string; birthYear:number|null;reason:string}[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [courts, setCourts] = useState<Court[]>([]);
   const [blocks, setBlocks] = useState<Block[]>([]);
@@ -390,7 +394,7 @@ export function AdminDashboard() {
   const [searchTerm, setSearchTerm] = useState("");
   const [contractFilter, setContractFilter] = useState<ContractType | "ALL">("ALL");
   const [keyFilter, setKeyFilter] = useState<KeyType | "ALL" | "WITH_KEY" | "WITHOUT_KEY">("ALL");
-  const [memberFilter, setMemberFilter] = useState<"ALL" | "PENDING" | "VERIFIED_MEMBER" | "EXTERNAL" | "REJECTED">("ALL");
+  const [memberFilter, setMemberFilter] = useState<"ALL" | "OFFLINE" | "HTV" | "PENDING" | "VERIFIED_MEMBER" | "EXTERNAL" | "REJECTED">("ALL");
   const [teamFilter, setTeamFilter] = useState<"ALL" | "NONE" | "POSSIBLE" | "LINKED" | string>("ALL");
   const [roleFilter, setRoleFilter] = useState<"ALL" | User["role"]>("ALL");
   const [teamRosterFilter, setTeamRosterFilter] = useState("Alle");
@@ -476,6 +480,8 @@ export function AdminDashboard() {
           user.keyType === keyFilter;
         const memberMatches =
           memberFilter === "ALL" ||
+          (memberFilter==="OFFLINE" && user.membershipType==="MEMBER" && !user.hasAccount) ||
+          (memberFilter==="HTV" && Boolean(user.registryRef)) ||
           (memberFilter === "PENDING" && user.membershipStatus === "PENDING") ||
           (memberFilter === "VERIFIED_MEMBER" && user.membershipType === "MEMBER" && user.membershipStatus === "VERIFIED") ||
           (memberFilter === "EXTERNAL" && user.membershipType === "EXTERNAL") ||
@@ -592,6 +598,7 @@ export function AdminDashboard() {
 
     setBookings(bookingsData.bookings);
     setUsers(usersData.users);
+    setReviews(usersData.reviews??[]);
     setTeamPlayers(usersData.teamPlayers ?? []);
     setCourts(courtsData.courts);
     setBlocks(blocksData.blocks);
@@ -679,11 +686,13 @@ export function AdminDashboard() {
 
     if (!response.ok) {
       setMessage(data.error ?? "Nutzer konnte nicht geändert werden.");
+      if(editingUser)window.alert(data.error ?? "Bitte Eingaben prüfen.");
       return;
     }
 
     setMessage("Nutzer aktualisiert.");
     await loadAdminData();
+    return true;
   }
 
   async function createMember(event: FormEvent<HTMLFormElement>) {
@@ -875,11 +884,11 @@ export function AdminDashboard() {
       return;
     }
     const patch = permissions.includes("members.write")
-      ? userDraft
+      ? Object.fromEntries(Object.entries(userDraft).filter(([field,value])=>JSON.stringify(editingUser[field as keyof User])!==JSON.stringify(value) && (field!=="teamPlayerIds"||permissions.includes("members.sports")&&JSON.stringify(linkedTeamPlayers(editingUser).map(p=>p.id))!==JSON.stringify(value))))
       : permissions.includes("members.sports")
         ? { teamPlayerIds: userDraft.teamPlayerIds }
         : {};
-    await updateUser(editingUser, patch);
+    if(Object.keys(patch).length && !(await updateUser(editingUser, patch))) return;
     setEditingUser(null);
     setUserDraft({});
   }
@@ -1198,15 +1207,32 @@ export function AdminDashboard() {
             <h2>Mitgliederverwaltung</h2>
             <span>{filteredUsers.length} von {users.length} Nutzern</span>
           </div>
+          {permissions.includes("members.write")&&reviews.length>0&&<section className="club-panel">
+            <h3>HTV 2026 · {reviews.length} offene Zuordnungen</h3>
+            <p>Nur für die Verwaltung. Eine Zuordnung ändert keine Buchungsrechte.</p>
+            {reviews.map(r=><details key={r.ref}><summary>{r.name} · {r.birthYear??"Jahr fehlt"} · {r.reason}</summary>
+              <form onSubmit={async e=>{
+                e.preventDefault();
+                const data=new FormData(e.currentTarget);
+                if(!confirm("Zuordnung für "+r.name+" bestätigen?"))return;
+                const res=await fetch("/api/admin/users/registry",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ref:r.ref,id:data.get("id"),name:data.get("name")})});
+                if(!res.ok){alert((await res.json()).error??"Zuordnung prüfen.");return}
+                await loadAdminData()
+              }}>
+              <label>Bestehendes Profil<select name="id"><option value="">Neues Profil ohne Login</option>{users.filter(u=>!u.registryRef&&!u.archivedAt).sort((a,b)=>a.name.localeCompare(b.name,"de")).map(u=><option key={u.id} value={u.id}>{u.name} · {u.email||"ohne E-Mail"}</option>)}</select></label>
+              <label>Vollständiger Name für ein neues Profil<input name="name" maxLength={100} defaultValue={r.name}/></label>
+              <button>Zuordnung speichern</button>
+              </form></details>)}
+          </section>}
           {permissions.includes("members.write") ? <form className="admin-import-card" onSubmit={createMember}>
             <div>
               <p className="eyebrow">Manuell anlegen</p>
               <h3>Neues Mitglied</h3>
-              <small>Das Konto wird zunächst als „in Prüfung“ angelegt. Anschließend kann eine Einladung versendet werden.</small>
+              <small>Ohne E-Mail-Adresse bleibt das Profil in der Verwaltung. Du kannst später eine Adresse ergänzen und separat einladen.</small>
             </div>
             <div className="form-row">
               <label>Name<input required value={newMember.name} onChange={(event) => setNewMember({ ...newMember, name: event.target.value })} /></label>
-              <label>E-Mail<input required type="email" value={newMember.email} onChange={(event) => setNewMember({ ...newMember, email: event.target.value })} /></label>
+              <label>E-Mail (optional)<input type="email" value={newMember.email} onChange={(event) => setNewMember({ ...newMember, email: event.target.value })} /></label>
               <label>Telefon<input value={newMember.phoneNumber} onChange={(event) => setNewMember({ ...newMember, phoneNumber: event.target.value })} /></label>
               <label>Mitgliedsnummer<input value={newMember.memberNumber} onChange={(event) => setNewMember({ ...newMember, memberNumber: event.target.value })} /></label>
             </div>
@@ -1440,6 +1466,8 @@ export function AdminDashboard() {
               Mitgliedsstatus
               <select value={memberFilter} onChange={(event) => setMemberFilter(event.target.value as typeof memberFilter)}>
                 <option value="ALL">Alle</option>
+                <option value="OFFLINE">Mitglieder ohne Login</option>
+                {permissions.includes("members.write")&&<option value="HTV">HTV-Bestand 2026</option>}
                 <option value="PENDING">Mitgliedschaft in Prüfung</option>
                 <option value="VERIFIED_MEMBER">Bestätigt</option>
                 <option value="EXTERNAL">Gastspieler</option>
@@ -1533,7 +1561,7 @@ export function AdminDashboard() {
                 <article className="member-table-row" key={user.id}>
                   <div className="member-name-cell">
                     <strong>{user.name}</strong>
-                    <small>{user.email}</small>
+                    <small>{user.email||"Keine E-Mail"}{!user.hasAccount&&" · Ohne Login"}{user.birthYear&&" · Jg. "+user.birthYear}</small>
                   </div>
                   <span className={`status-badge ${user.membershipStatus.toLowerCase()} ${user.membershipType.toLowerCase()}`}>
                     {membershipLabel(user)}
@@ -1883,7 +1911,7 @@ export function AdminDashboard() {
               <div>
                 <p className="eyebrow">Mitglied bearbeiten</p>
                 <h2>{editingUser.name}</h2>
-                <small>{editingUser.email}</small>
+                <small>{editingUser.email||"Keine E-Mail"}{!editingUser.hasAccount&&" · Ohne Login"}</small>
               </div>
               <button className="ghost-button" onClick={() => setEditingUser(null)} type="button">
                 Schließen
@@ -1909,10 +1937,12 @@ export function AdminDashboard() {
                 </label>
                 <label>
                   E-Mail
-                  <input value={userDraft.email ?? ""} disabled />
+                  <input type="email" placeholder="Optional" value={userDraft.email ?? ""} disabled={!!editingUser.email||!!editingUser.hasAccount||!permissions.includes("members.write")} onChange={event=>updateDraft({email:event.target.value})} />
                 </label>
               </div>
               <div className="form-row">
+                <label>Geburtsjahr<input type="number" min={1900} max={new Date().getFullYear()} disabled={!!userDraft.birthDate} value={userDraft.birthDate?dateInputValue(userDraft.birthDate).slice(0,4):userDraft.birthYear??""} onChange={e=>updateDraft({birthYear:e.target.value?Number(e.target.value):null})}/></label>
+                {editingUser.registryRef&&<small>HTV 2026 · {editingUser.registryRef.includes("supplement")?"Nachtrag":"Bestand"} · Zeile {editingUser.registryRef.split(":").pop()} {editingUser.registryGender}</small>}
                 <label>Geburtsdatum<input type="date" value={dateInputValue(userDraft.birthDate)} onChange={(event) => updateDraft({ birthDate: event.target.value || null })} /></label>
                 <label>Straße und Hausnummer<input value={userDraft.street ?? ""} onChange={(event) => updateDraft({ street: event.target.value || null })} /></label>
                 <label>Adresszusatz<input value={userDraft.addressAdditional ?? ""} onChange={(event) => updateDraft({ addressAdditional: event.target.value || null })} /></label>
@@ -1958,7 +1988,9 @@ export function AdminDashboard() {
                     value={userDraft.membershipStatus}
                     onChange={(event) => updateDraft({ membershipStatus: event.target.value as User["membershipStatus"] })}
                   >
-                    <option value="PENDING">Mitgliedschaft in Prüfung</option>
+                    <option value="OFFLINE">Mitglieder ohne Login</option>
+                {permissions.includes("members.write")&&<option value="HTV">HTV-Bestand 2026</option>}
+                <option value="PENDING">Mitgliedschaft in Prüfung</option>
                     <option value="VERIFIED">Bestätigt</option>
                     <option value="REJECTED">Abgelehnt</option>
                   </select>
@@ -2239,7 +2271,7 @@ export function AdminDashboard() {
             {detailTab === "Kommunikation" ? (
             <section className="detail-section">
               <h3>Kommunikation</h3>
-              <div className="row-actions"><button className="ghost-button" onClick={() => runMemberAction(editingUser, "invite")} type="button">Einladung senden</button><button className="ghost-button" onClick={() => runMemberAction(editingUser, "password_reset")} type="button">Passwort-Link senden</button></div>
+              {!editingUser.email?<p>Zum Einladen zuerst die E-Mail-Adresse unter Übersicht speichern.</p>:<div className="row-actions"><button className="ghost-button" onClick={() => runMemberAction(editingUser, "invite")} type="button">Einladung senden</button><button className="ghost-button" onClick={() => runMemberAction(editingUser, "password_reset")} type="button">Passwort-Link senden</button></div>}
               {(editingUser.memberEmails ?? []).map((entry) => <div className="linked-player-card" key={entry.id}><strong>{entry.kind.replaceAll("_", " ")} · {entry.status}</strong><small>{formatDateTimeLocal(entry.sentAt ?? entry.createdAt)}{entry.error ? ` · ${entry.error}` : ""}</small></div>)}
               {!editingUser.memberEmails?.length ? <small>Noch keine protokollierten Mitglieder-E-Mails.</small> : null}
             </section>

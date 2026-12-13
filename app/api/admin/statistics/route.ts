@@ -19,7 +19,7 @@ export async function GET(request: Request) {
           joinedAt: true,
           createdAt: true,
           leftAt: true,
-          birthDate: members,
+          birthDate: members, birthYear:members,
           isActive: true,
           name: members,
         },
@@ -134,7 +134,7 @@ export async function GET(request: Request) {
               users.filter((u) => {
                 const age = u.birthDate
                   ? year - u.birthDate.getUTCFullYear()
-                  : -1;
+                  : u.birthYear?year-u.birthYear:-1;
                 return (
                   u.isActive && age >= min && age < [18, 30, 50, 65, 200][i]
                 );
