@@ -47,7 +47,7 @@ export async function GET() {
                 ? null
                 : "Stornierung nicht mehr möglich.";
 
-        return { ...serialized, canCancel, cancellationUnavailableReason };
+        return { ...serialized, canMove:canCancel&&isVerifiedMember(session)&&booking.paymentStatus==="NOT_REQUIRED"&&!booking.checkedInAt&&!booking.totalAmountCents, canCancel, cancellationUnavailableReason };
       })
     });
   });

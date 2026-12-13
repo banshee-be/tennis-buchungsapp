@@ -15,6 +15,7 @@ type Item = {
     cents?: number;
     closed?: boolean;
     rounds?: string[][][];
+    scores?: Record<string, string>;
     winner?: string;
   };
 };
@@ -110,6 +111,40 @@ export function Operations({
       });
     return () => ctrl.abort();
   }, [year, month, version]);
+  const live = data?.feed.some((x) => x.kind === "bracket" && !x.value.winner);
+  useEffect(() => {
+    if (!live) return;
+    const ctrl = new AbortController();
+    const timer = setInterval(async () => {
+      if (document.hidden || busy) return;
+      try {
+        const r = await fetch("/api/operations?scores=1", {
+          signal: ctrl.signal,
+          cache: "no-store",
+        });
+        if (!r.ok) throw Error();
+        const scores: Item[] = await r.json();
+        set((old) =>
+          old
+            ? {
+                ...old,
+                feed: old.feed.map((x) => ({
+                  ...x,
+                  value: scores.find((v) => v.id === x.id)?.value ?? x.value,
+                })),
+              }
+            : old,
+        );
+      } catch {
+        if (!ctrl.signal.aborted)
+          show("Spielstände konnten nicht aktualisiert werden.");
+      }
+    }, 30000);
+    return () => {
+      clearInterval(timer);
+      ctrl.abort();
+    };
+  }, [live, busy]);
   if (!data) return <p role="status">{message || "Lade Vereinsdaten …"}</p>;
   const d = data,
     can = (p: string) => permissions.includes(p),
@@ -633,6 +668,11 @@ export function Operations({
               ))}
             </>
           )}
+          {live && (
+            <small>
+              Spielstände der Turnierleitung · Aktualisierung alle 30 Sekunden
+            </small>
+          )}
           {!list("bracket").length && <p>Noch keine Auslosung.</p>}
           {list("bracket").map((x) => (
             <article key={x.id}>
@@ -641,10 +681,35 @@ export function Operations({
                 <details key={i} open={i === x.value.rounds!.length - 1}>
                   <summary>Runde {i + 1}</summary>
                   {round.map((g, j) => (
-                    <p key={j}>
-                      {g.join(" – ")}
-                      {g.length === 1 ? " · Freilos" : ""}
-                    </p>
+                    <div key={j}>
+                      <p>
+                        {g.join(" – ")} {g.length === 1 ? " · Freilos" : ""}{" "}
+                        <strong>{x.value.scores?.[i + 1 + "/" + j]}</strong>
+                      </p>
+                      {sports &&
+                        g.length === 2 &&
+                        !x.value.winner &&
+                        i === x.value.rounds!.length - 1 &&
+                        form(
+                          "score",
+                          "Aktualisieren",
+                          <label>
+                            Spielstand
+                            <input
+                              name="note"
+                              required
+                              placeholder="6:3 2:1"
+                              maxLength={29}
+                            />
+                          </label>,
+                          (fd) => ({
+                            ref: x.id,
+                            amount: i + 1,
+                            title: String(j),
+                            note: fd.get("note"),
+                          }),
+                        )}
+                    </div>
                   ))}
                 </details>
               ))}

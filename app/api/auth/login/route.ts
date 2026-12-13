@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { jsonError } from "@/lib/http";
 import { isValidEmail, normalizeEmail, verifyPassword } from "@/lib/passwords";
@@ -10,7 +11,7 @@ import { begin } from "@/lib/passkey";
 import { sendClubMail } from "@/lib/email";
 
 export async function POST(request: NextRequest) {
-  const body = (await request.json().catch(() => null)) as { email?: string; password?: string } | null;
+  const body = (await request.json().catch(() => null)) as { email?: string; password?: string; recovery?:string } | null;
   const email = typeof body?.email === "string" ? normalizeEmail(body.email) : "";
   const password = typeof body?.password === "string" ? body.password : "";
   const ip = getClientIp(request);
@@ -45,6 +46,11 @@ export async function POST(request: NextRequest) {
     return jsonError("E-Mail oder Passwort ist falsch.", 401);
   }
 
+  if(typeof body?.recovery==="string"&&body.recovery&&hasPermission(user.role,"admin.access")){
+    const token=await prisma.authChallenge.deleteMany({where:{userId:user.id,purpose:"recovery",version:user.sessionVersion,expiresAt:{gt:new Date()},challenge:createHash("sha256").update(body.recovery.trim()).digest("hex")}})
+    if(!token.count){await checkRateLimit(rateLimitKey);return jsonError("Ersatzcode ungültig oder abgelaufen.",401)}
+    return begin(user,"replace")
+  }
   await clearRateLimit(rateLimitKey);
   if (hasPermission(user.role,"admin.access") && await prisma.passkey.count({where:{userId:user.id}})) {
     return begin(user,"login");

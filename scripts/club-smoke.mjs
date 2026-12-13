@@ -103,6 +103,13 @@ try {
     cookie = "";
     await call("auth/login", { email: role + "@example.invalid", password });
     const club = await call("club");
+    const account = await call("account");
+    assert.equal(account.devices.length, 1);
+    assert.equal(account.current, account.devices[0].id);
+    assert.equal((await call("health")).ok, true);
+    await call("account", { action: "birthday", enabled: true });
+    assert.equal((await call("account")).birthday, true);
+    await call("account", { action: "birthday", enabled: false });
     assert.ok(club.places[0].blocks);
     assert.ok(club.card.startsWith("data:image/"));
     assert.ok(club.member);
@@ -132,7 +139,53 @@ try {
       assert.equal((await call("club/home")).next.court.name, "Platz A");
       assert.equal((await call("club")).bookings.length, 1);
       await call("club", { action: "Spielersuche", title: "Mittwoch" });
+      const row = (await call("bookings")).bookings[0];
+      const move = {
+        date: day,
+        courtId: 1,
+        id: row.id,
+        version: row.updatedAt,
+        startTime: "13:00",
+      };
+      await call("bookings/move", move);
+      await call("bookings/move", move, 409);
+      assert.equal(
+        (await call("bookings")).bookings[0].startTime.slice(11, 16),
+        "13:00",
+      );
+      assert.equal((await call("life")).people.length, 0);
+      await call(
+        "life",
+        { action: "Gruppe", title: "Test", ids: [club.s.id] },
+        409,
+      );
+      const reservation = {
+        action: "Clubhaus",
+        date: day + "T10:00",
+        minutes: 60,
+        title: "Test",
+      };
+      await call("life", reservation);
+      await call("life", { ...reservation, date: day + "T10:30" }, 409);
+      await call("life", { ...reservation, date: day + "T11:00" });
     } else {
+      const ids = [club.s.id];
+      const change = await call("life", {
+        action: "Arbeitsstunden",
+        minutes: 5,
+        ids,
+      });
+      await call("life", { action: "Rückgängig", ref: change.undo });
+      await call("life", { action: "Rückgängig", ref: change.undo }, 409);
+      await call("life", { action: "Gruppe", ids, title: "Jugend" });
+      const group = (await call("life")).rows.find((r) => r.kind === "Gruppe");
+      await call("life", {
+        action: "Teilnahme",
+        ref: group.id,
+        ids,
+        date: "2026-01-02T10:00",
+      });
+      await call("life", { action: "Storno", ref: group.id });
       await call("club", {
         action: "Arbeitseinsatz",
         title: "Pflege",

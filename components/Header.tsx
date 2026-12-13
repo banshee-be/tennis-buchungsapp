@@ -92,7 +92,7 @@ export function Header({ clubName }: { clubName: string }) {
     const response = await fetch("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: authForm.email, password: authForm.password })
+      body: JSON.stringify({ email: authForm.email, password: authForm.password,recovery:new FormData(event.currentTarget).get("recovery") })
     });
     const data = await response.json();
 
@@ -290,6 +290,7 @@ export function Header({ clubName }: { clubName: string }) {
                     onChange={(event) => setAuthForm({ ...authForm, password: event.target.value })}
                   />
                 </label>
+                <details><summary>Admin-Passkey verloren?</summary><label>Einmaliger Ersatzcode (ersetzt alle Passkeys)<input name="recovery" autoComplete="off" type="text"/></label></details>
                 {message ? <p className="form-error">{message}</p> : null}
                 <button className="button primary full" type="submit">
                   Anmelden

@@ -6,15 +6,16 @@ import { createSession, readSession } from "@/lib/session";
 import { middleware } from "@/middleware";
 
 const mocks = vi.hoisted(() => ({
-  offline: vi.fn(), find: vi.fn(), create: vi.fn(), token: vi.fn(), mail: vi.fn(), set: vi.fn(), get: vi.fn()
+  device:vi.fn(),offline: vi.fn(), find: vi.fn(), create: vi.fn(), token: vi.fn(), mail: vi.fn(), set: vi.fn(), get: vi.fn()
 }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    authChallenge:{create:async()=>({id:"test-device"}),findFirst:mocks.device},
     user: { findMany:mocks.offline, findUnique: mocks.find, create: mocks.create },
     passwordResetToken: { create: mocks.token }
   }
 }));
-vi.mock("next/headers", () => ({ cookies: async () => ({ set: mocks.set, get: mocks.get }) }));
+vi.mock("next/headers", () => ({ headers:async()=>new Headers(),cookies: async () => ({ set: mocks.set, get: mocks.get }) }));
 vi.mock("@/lib/email", () => ({
   getPublicAppUrl: () => "https://club.example",
   sendAccountActivationEmail: mocks.mail,
@@ -40,6 +41,7 @@ function request(path: string, origin = "https://club.example") {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.device.mockResolvedValue({id:"test-device"});
   mocks.offline.mockResolvedValue([]);
   mocks.mail.mockResolvedValue(undefined);
   mocks.set.mockImplementation((_name, value) => mocks.get.mockReturnValue({ value }));
@@ -67,6 +69,12 @@ it("sends an activation link without granting a session or role", async () => {
   expect(mocks.set).not.toHaveBeenCalled();
 });
 
+it("revokes a single signed device session",async()=>{
+ await createSession(user);
+ mocks.find.mockResolvedValue(user);
+ mocks.device.mockResolvedValue(null);
+ expect(await readSession()).toBeNull();
+});
 it("rejects inactive, revoked and expired sessions", async () => {
   const clock = vi.spyOn(Date, "now").mockReturnValue(2_000_000_000_000);
   try {
@@ -92,6 +100,7 @@ it("only accepts browser writes from the booking site", () => {
 
 it("does not create another login for a matching offline member", async () => {
   mocks.find.mockResolvedValue(null);
+  mocks.device.mockResolvedValue({id:"test-device"});
   mocks.offline.mockResolvedValue([{name:user.name}]);
   expect((await register(request("/api/auth/register"))).status).toBe(200);
   expect(mocks.create).not.toHaveBeenCalled();

@@ -85,6 +85,16 @@ async function backup() {
   writeFileSync(path + ".tmp", encrypted, { flag: "wx", mode: 0o600 });
   await verify(path + ".tmp");
   renameSync(path + ".tmp", path);
+  const target=process.env.CLUB_BACKUP_DIR;
+  if(target){
+    assert(target.startsWith("/") && statSync(target).isDirectory());
+    const copy=target+"/"+path.split("/").pop();
+    writeFileSync(copy+".tmp",encrypted,{flag:"wx",mode:0o600});
+    assert.equal(digest(readFileSync(copy+".tmp")),digest(encrypted));
+    await verify(copy+".tmp");
+    renameSync(copy+".tmp",copy);
+    console.log("Encrypted external copy verified");
+  }
 }
 async function verify(path) {
   const buf = readFileSync(path),

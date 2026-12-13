@@ -16,10 +16,13 @@ export async function GET(request: Request) {
       prisma.user.findMany({
         where: { membershipType: "MEMBER", membershipStatus: "VERIFIED" },
         select: {
+          workHoursRequired: true,
+          workHoursDone: true,
           joinedAt: true,
           createdAt: true,
           leftAt: true,
-          birthDate: members, birthYear:members,
+          birthDate: members,
+          birthYear: members,
           isActive: true,
           name: members,
         },
@@ -30,6 +33,7 @@ export async function GET(request: Request) {
           status: { in: ["CONFIRMED", "CANCELLED"] },
         },
         select: {
+          bookingCode: true,
           courtId: true,
           startTime: true,
           durationMinutes: true,
@@ -58,6 +62,11 @@ export async function GET(request: Request) {
       (_, i) => i + settings.openingHour,
     );
     const series: Record<string, number[]> = {
+      Gastbuchungen: months.map(
+        (_, i) =>
+          active.filter((b) => b.bookingCode && b.startTime.getUTCMonth() === i)
+            .length,
+      ),
       "Bestätigte Buchungen": months.map(
         (_, i) => active.filter((b) => b.startTime.getUTCMonth() === i).length,
       ),
@@ -88,6 +97,18 @@ export async function GET(request: Request) {
             0,
           ) / 100,
       );
+    if (finance)
+      series["Gastumsatz (€)"] = months.map(
+        (_, i) =>
+          active
+            .filter(
+              (b) =>
+                b.bookingCode &&
+                b.paymentStatus === "PAID" &&
+                b.startTime.getUTCMonth() === i,
+            )
+            .reduce((sum, b) => sum + b.totalAmountCents, 0) / 100,
+      );
     const days = Array(7).fill(0);
     for (let d = +start; d < +end; d += 86400000)
       days[(new Date(d).getUTCDay() + 6) % 7]++;
@@ -112,7 +133,34 @@ export async function GET(request: Request) {
           )
           .sort((a, b) => a.date.localeCompare(b.date))
       : [];
+    const pending = members
+      ? await prisma.user.count({
+          where: {
+            isActive: true,
+            archivedAt: null,
+            membershipStatus: "PENDING",
+          },
+        })
+      : null;
+    const required = users
+      .filter((u) => u.isActive && u.workHoursRequired)
+      .reduce((sum, u) => sum + (u.workHoursRequired || 0), 0);
+    const done = users
+      .filter((u) => u.isActive && u.workHoursRequired)
+      .reduce(
+        (sum, u) => sum + Math.min(u.workHoursDone, u.workHoursRequired || 0),
+        0,
+      );
+    const daily = (
+      await prisma.clubRecord.findUnique({
+        where: { kind_key: { kind: "monitor", key: "daily" } },
+      })
+    )?.value as { time: string; ok: boolean } | undefined;
     return Response.json({
+      pending,
+      fulfillment:
+        required && members ? Math.round((done * 100) / required) : null,
+      daily,
       year,
       series,
       hours,
@@ -134,7 +182,9 @@ export async function GET(request: Request) {
               users.filter((u) => {
                 const age = u.birthDate
                   ? year - u.birthDate.getUTCFullYear()
-                  : u.birthYear?year-u.birthYear:-1;
+                  : u.birthYear
+                    ? year - u.birthYear
+                    : -1;
                 return (
                   u.isActive && age >= min && age < [18, 30, 50, 65, 200][i]
                 );

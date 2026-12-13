@@ -172,3 +172,16 @@
     font-size: 0.9rem;
   }
 }
+
+.life-list {display:grid;max-height:18rem;overflow:auto;padding:0 6px}
+.club-panel .life-list label {display:flex;align-items:center;margin:0;padding:10px 0;border-bottom:1px solid #dfe9e1}
+.club-panel input[type=checkbox]{width:20px;min-width:20px;height:20px;accent-color:#175839}
+.life-feedback{position:sticky;top:80px;grid-column:1/-1;z-index:3}
+.game-tools{display:grid;gap:12px;margin:12px 0;max-width:38rem}
+.game-tools strong[draggable]{cursor:grab;background:#164b30;color:white;padding:12px;display:block;border-radius:10px}
+.game-tools .club-row button:hover,.game-tools .club-row button:focus-visible{background:#b4ed9e}
+.club-shell>nav{padding:6px;border-radius:16px;background:#fff;border:1px solid #dae7de}
+.club-shell>nav button:not([aria-pressed=true]){background:transparent}
+.club-shell>nav button:hover{box-shadow:inset 0 0 0 2px #84bb98}
+@media (prefers-reduced-motion:no-preference){.club-shell .club-panel{animation:appear-club .2s ease-out}@keyframes appear-club{from{opacity:.5;transform:translateY(4px)}}}
+@media(max-width:760px){.club-shell>nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}.club-shell>nav button{padding:6px 2px;font-size:clamp(.75rem,3.35vw,.95rem);overflow-wrap:anywhere}.club-shell{margin-top:20px}.booking-row>div{min-width:0}.game-tools{width:100%}}

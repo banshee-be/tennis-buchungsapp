@@ -391,6 +391,7 @@ export function AdminDashboard() {
   const [nuligaMatchSummary, setNuLigaMatchSummary] = useState<NuLigaMatchSummary | null>(null);
   const [nuligaMatchesImporting, setNuLigaMatchesImporting] = useState(false);
   const [nuligaBlocksCreating, setNuLigaBlocksCreating] = useState(false);
+  const [globalQuery,searchAll]=useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [contractFilter, setContractFilter] = useState<ContractType | "ALL">("ALL");
   const [keyFilter, setKeyFilter] = useState<KeyType | "ALL" | "WITH_KEY" | "WITHOUT_KEY">("ALL");
@@ -471,7 +472,7 @@ export function AdminDashboard() {
         const possibleMatch = possibleTeamPlayerMatch(user);
         const unlinkedMatches = unlinkedPossibleMatches(user, teamPlayers);
         const query = normalizeMatchName(searchTerm);
-        const searchMatches = !query || normalizeMatchName(`${user.name} ${user.email}`).includes(query);
+        const searchMatches = !query || normalizeMatchName([user.name,user.email,user.memberNumber,user.phoneNumber,user.city].join(" ")).includes(query);
         const contractMatches = contractFilter === "ALL" || user.contractType === contractFilter;
         const keyMatches =
           keyFilter === "ALL" ||
@@ -1054,6 +1055,14 @@ export function AdminDashboard() {
       {activeTab === "Übersicht" ? (
         <div className="admin-overview">
 
+          <section className="club-panel">
+          <label>Verein durchsuchen<input type="search" placeholder="Name, Mitgliedsnummer, Buchung, Platz oder Datum" value={globalQuery} onChange={e=>searchAll(e.target.value)}/></label>
+          {globalQuery.trim()&&<div className="life-list">{[
+          ...users.map(u=>({label:[u.name,u.memberNumber,u.email,u.phoneNumber,u.city].filter(Boolean).join(" · "),go:()=>openUserPanel(u)})),
+          ...bookings.map(b=>({label:[b.bookingCode,b.user?.name,b.court?.name,formatDateTime(b.startTime,b.endTime),b.startTime.slice(0,10)].filter(Boolean).join(" · "),go:()=>setActiveTab("Buchungen")})),
+          ...courts.map(c=>({label:c.name+" · "+(c.isActive?"Aktiv":"Gesperrt"),go:()=>setActiveTab(permissions.includes("courts.manage")?"Plätze & Sperren":"Buchungen")}))
+          ].filter(x=>x.label.toLowerCase().includes(globalQuery.trim().toLowerCase())).slice(0,12).map((x,i)=><button key={i} onClick={x.go}>{x.label}</button>)}</div>}
+          </section>
           <div className="admin-shortcuts"><Link className="button primary" href="/verein?bereich=Zentrale">Vereinszentrale öffnen ↗</Link>
             {visibleTabs.filter(t=>t!=="Übersicht").map(t=><button type="button" key={t} onClick={()=>setActiveTab(t)}>{t==="Mitglieder"?dashboardStats.pendingMembers===1?"1 offener Mitgliedsantrag":dashboardStats.pendingMembers+" offene Mitgliedsanträge":t==="Buchungen"?dashboardStats.today===1?"1 Buchung heute":dashboardStats.today+" Buchungen heute":t==="Plätze & Sperren"?"Sperren verwalten":"Buchungsregeln bearbeiten"} ↗</button>)}
           </div>
@@ -1085,7 +1094,7 @@ export function AdminDashboard() {
             ))}
             {!dashboardStats.paymentIssues && !dashboardStats.emailIssues ? <p className="form-success">Aktuell gibt es keine offenen Zahlungs- oder E-Mail-Probleme.</p> : null}
           </section>
-          <ClubStats />
+          <div className="club-row"><a href="/verein?bereich=Vereinsleben">Sammelbearbeitung, Familien und Vereinsleben →</a></div><ClubStats />
           <section className="admin-list overview-attention">
             <div className="section-heading-row"><h2>Letzte Admin-Aktivitäten</h2><span>{auditLogs.length} Einträge</span></div>
             {auditLogs.slice(0, 12).map((entry) => (

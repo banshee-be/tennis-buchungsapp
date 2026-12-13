@@ -2,7 +2,11 @@
 
 import { useEffect, useState } from "react";
 
+import { BookingTools } from "./BookingTools";
 type Booking = {
+  updatedAt: string;
+  durationMinutes: number;
+  canMove: boolean;
   id: string;
   startTime: string;
   endTime: string;
@@ -15,9 +19,10 @@ type Booking = {
 };
 
 function formatDateRange(booking: Booking) {
-  const date = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeZone: "UTC" }).format(
-    new Date(booking.startTime)
-  );
+  const date = new Intl.DateTimeFormat("de-DE", {
+    dateStyle: "medium",
+    timeZone: "UTC",
+  }).format(new Date(booking.startTime));
   const start = booking.startTime.slice(11, 16);
   const end = booking.endTime.slice(11, 16);
   return `${date}, ${start} bis ${end} Uhr`;
@@ -39,6 +44,7 @@ export function MyBookings() {
   const [message, setMessage] = useState("");
 
   async function loadBookings() {
+    setBookings([]);
     setLoading(true);
     const response = await fetch("/api/bookings", { cache: "no-store" });
     const data = await response.json();
@@ -78,26 +84,50 @@ export function MyBookings() {
 
   return (
     <div className="list-panel">
-      {message ? <p className={message.includes("storniert") ? "form-success" : "form-error"}>{message}</p> : null}
+      {message ? (
+        <p
+          className={
+            message.includes("storniert") ? "form-success" : "form-error"
+          }
+        >
+          {message}
+        </p>
+      ) : null}
       {bookings.length === 0 ? (
         <div className="empty-state">
           <h2>Noch keine Buchungen</h2>
-          <p>Nach der ersten Platzbuchung erscheint Ihre Buchungshistorie hier.</p>
+          <p>
+            Nach der ersten Platzbuchung erscheint Ihre Buchungshistorie hier.
+          </p>
         </div>
       ) : (
         bookings.map((booking) => (
           <article className="booking-row" key={booking.id}>
             <div>
-              <span className={`status-pill ${booking.status.toLowerCase()}`}>{statusLabel(booking)}</span>
+              <span className={`status-pill ${booking.status.toLowerCase()}`}>
+                {statusLabel(booking)}
+              </span>
               <h2>{booking.court?.name ?? "Tennisplatz"}</h2>
               <p>{formatDateRange(booking)}</p>
-              <small>Zahlung: {booking.paymentStatus === "NOT_REQUIRED" ? "nicht erforderlich" : booking.paymentStatus}</small>
+              <small>
+                Zahlung:{" "}
+                {booking.paymentStatus === "NOT_REQUIRED"
+                  ? "nicht erforderlich"
+                  : booking.paymentStatus}
+              </small>
+              {booking.status === "CONFIRMED" && (
+                <BookingTools b={booking} reload={loadBookings} />
+              )}
             </div>
             {booking.status !== "CANCELLED" && booking.canCancel ? (
-              <button className="button secondary" onClick={() => cancelBooking(booking.id)}>
+              <button
+                className="button secondary"
+                onClick={() => cancelBooking(booking.id)}
+              >
                 Stornieren
               </button>
-            ) : booking.status !== "CANCELLED" && booking.cancellationUnavailableReason ? (
+            ) : booking.status !== "CANCELLED" &&
+              booking.cancellationUnavailableReason ? (
               <small>{booking.cancellationUnavailableReason}</small>
             ) : null}
           </article>

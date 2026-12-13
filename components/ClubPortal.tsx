@@ -1,4 +1,6 @@
 "use client";
+import {Life} from "./Life";
+import {AccountTools} from "./AccountTools";
 import {Operations} from "./Operations";
 import {LeagueResults} from "@/components/LeagueResults";
 import {
@@ -155,7 +157,7 @@ export function ClubPortal() {
     refresh();
     window.addEventListener("session-changed", refresh);
     const area=new URLSearchParams(location.search).get("bereich");
-    if(area==="Zentrale"||area==="Termine"||area==="Verwaltung") select(area);
+    if(area==="Vereinsleben"||area==="Profil"||area==="Zentrale"||area==="Termine"||area==="Verwaltung") select(area);
     const token = new URLSearchParams(location.search).get("check");
     if (token) {
       scan(token);
@@ -421,6 +423,7 @@ export function ClubPortal() {
           "Spielen",
           "Termine",
           "Profil",
+          ...(member||can("members.write")||sports||courts?["Vereinsleben"]:[]),
           ...(member||can("admin.access")?["Zentrale"]:[]),
           ...(can("admin.access") ? ["Verwaltung"] : []),
         ].map((t) => (
@@ -442,6 +445,7 @@ export function ClubPortal() {
         </p>
       )}
       <div className="club-grid">
+        {tab==="Vereinsleben"&&(member||can("members.write")||sports||courts)&&<Life key={s.id} id={s.id} member={member} permissions={s.permissions}/>}
         {tab==="Zentrale"&&(member||can("admin.access"))&&<Operations key={s.id} member={member} permissions={s.permissions} matches={matches} entries={entries}/>}
         {tab === "Start" && (
           <>
@@ -618,6 +622,7 @@ export function ClubPortal() {
                     ? "Nach Einrichtung ist zusätzlich zum Passwort ein Passkey erforderlich. Richte auch einen Ersatz ein."
                     : "Mit einem Passkey kannst du dich direkt anmelden."}
                 </p>
+                <AccountTools key={s.id} member={member} admin={can("admin.access")}/>
                 {form(
                   "Passkey",
                   "Passkey einrichten",
@@ -886,6 +891,7 @@ export function ClubPortal() {
                 {section(
                   "Anlagenbetrieb",
                   <>
+                    {form("Platzpflege","Pflege oder Bewässerung sperren",<>{title}{place}{date}{duration}{field("count","Wochen (1–26)","number",1)}</>)}
                     {form("Regensperre", "Regensperre auslösen", duration)}
                     {["Wartung", "Platzhinweis", "Arbeitseinsatz"].map((k) => (
                       <details key={k}>

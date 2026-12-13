@@ -22,7 +22,7 @@ function relyingParty() {
 }
 export async function begin(
   user: { id: string; email: string; sessionVersion: number },
-  purpose: "register" | "enroll" | "login" | "passwordless",
+  purpose: "register" | "enroll" | "replace" | "login" | "passwordless",
 ) {
   const { rpID } = relyingParty();
   const keys = await prisma.passkey.findMany({
@@ -30,7 +30,7 @@ export async function begin(
     select: { id: true },
   });
   const options =
-    purpose === "register"||purpose==="enroll"
+    purpose === "register" || purpose === "enroll" || purpose === "replace"
       ? await generateRegistrationOptions({
           rpName: "TV Europabad Marbach",
           rpID,
@@ -56,7 +56,11 @@ export async function begin(
       expiresAt: new Date(Date.now() + 180000),
     },
   });
-  return Response.json({ options, challengeId: challenge.id,enroll:purpose==="enroll" });
+  return Response.json({
+    options,
+    challengeId: challenge.id,
+    enroll: purpose === "enroll" || purpose === "replace",
+  });
 }
 export async function passkeyRequest(
   body: Record<string, unknown>,
@@ -103,6 +107,9 @@ export async function passkeyRequest(
   });
   if (
     !challenge ||
+    !["login", "register", "passwordless", "enroll", "replace"].includes(
+      challenge.purpose,
+    ) ||
     challenge.expiresAt <= new Date() ||
     !isAccountActive(challenge.user) ||
     challenge.user.sessionVersion !== challenge.version
@@ -120,9 +127,15 @@ export async function passkeyRequest(
     expectedRPID: rpID,
     requireUserVerification: true,
   };
-  if (purpose === "register" || purpose==="enroll") {
-    if(purpose==="register"&&(await requireSession()).id !== user.id)return reject();
-    if(purpose==="enroll"&&(!hasPermission(user.role,"admin.access")||await prisma.passkey.count({where:{userId:user.id}})))return reject();
+  if (purpose === "register" || purpose === "enroll" || purpose === "replace") {
+    if (purpose === "register" && (await requireSession()).id !== user.id)
+      return reject();
+    if (
+      purpose === "enroll" &&
+      (!hasPermission(user.role, "admin.access") ||
+        (await prisma.passkey.count({ where: { userId: user.id } })))
+    )
+      return reject();
     const result = await verifyRegistrationResponse({
       ...checks,
       response: body.response as Parameters<
@@ -136,6 +149,7 @@ export async function passkeyRequest(
       data: {
         sessionVersion: { increment: 1 },
         passkeys: {
+          ...(purpose === "replace" ? { deleteMany: {} } : {}),
           create: {
             id: key.id,
             publicKey: Buffer.from(key.publicKey),
@@ -144,7 +158,7 @@ export async function passkeyRequest(
         },
       },
     });
-    await createSession(updated,true);
+    await createSession(updated, true);
     await writeAuditLog({
       actorUserId: user.id,
       action: "PASSKEY_REGISTERED",
@@ -152,7 +166,10 @@ export async function passkeyRequest(
       entityId: user.id,
       request,
     });
-    return Response.json({ message: "Passkey gespeichert.", user:toSessionUser(updated) });
+    return Response.json({
+      message: "Passkey gespeichert.",
+      user: toSessionUser(updated),
+    });
   }
   if (
     purpose !== "login" &&
@@ -191,6 +208,6 @@ export async function passkeyRequest(
     entityId: user.id,
     request,
   });
-  await createSession(user,true);
+  await createSession(user, true);
   return Response.json({ user: toSessionUser(user) });
 }

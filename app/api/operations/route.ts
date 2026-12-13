@@ -58,6 +58,14 @@ export async function GET(req: Request) {
       member = isVerifiedMember(s);
     if (!admin && !member) return denied();
     const args = new URL(req.url).searchParams;
+    if (args.has("scores"))
+      return Response.json(
+        await db.clubRecord.findMany({
+          where: { kind: "bracket" },
+          select: { id: true, value: true },
+        }),
+        { headers: privateHeaders },
+      );
     const year = Number(args.get("year") || yearNow());
     if (!Number.isInteger(year) || year < 2000 || year > yearNow() + 1)
       return invalid();
@@ -460,7 +468,11 @@ export async function POST(req: Request) {
       if (!can("members.write")) return denied();
       if (!confirmed || !title || !note || !token) return invalid();
       const users = await db.user.findMany({
-        where: {...audience(ref),passwordHash:undefined,NOT:{email:{endsWith:"@import.local"}}},
+        where: {
+          ...audience(ref),
+          passwordHash: undefined,
+          NOT: { email: { endsWith: "@import.local" } },
+        },
         select: { id: true, email: true },
       });
       let sent = 0;
@@ -559,6 +571,42 @@ export async function POST(req: Request) {
         skipDuplicates: true,
       });
       return result.count ? done() : jsonError("Schon ausgelost.", 409);
+    }
+    if (action === "score") {
+      if (!can("members.sports")) return denied();
+      if (
+        !amount ||
+        !/^\d{1,3}$/.test(title) ||
+        !/^\d{1,2}:\d{1,2}( \d{1,2}:\d{1,2}){0,4}$/.test(note)
+      )
+        return invalid();
+      const saved = await db.$transaction(
+        async (tx) => {
+          const item = await tx.clubRecord.findFirst({
+            where: { kind: "bracket", id: ref },
+          });
+          if (!item) return false;
+          const value = item.value as {
+            rounds: string[][][];
+            winner?: string;
+            scores?: Record<string, string>;
+          };
+          if (
+            value.winner ||
+            value.rounds.length !== amount ||
+            value.rounds.at(-1)?.[Number(title)]?.length !== 2
+          )
+            return false;
+          value.scores = {
+            ...value.scores,
+            [amount + "/" + Number(title)]: note,
+          };
+          await tx.clubRecord.update({ where: { id: ref }, data: { value } });
+          return true;
+        },
+        { isolationLevel: "Serializable" },
+      );
+      return saved ? done() : invalid();
     }
     if (action === "advance") {
       if (!can("members.sports")) return denied();

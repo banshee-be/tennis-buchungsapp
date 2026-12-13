@@ -120,7 +120,7 @@ export async function GET(req: NextRequest) {
         db.clubEntry.findMany({
           where: {
             OR: [
-              { userId: id },
+              { userId: id,kind:{notIn:["Gruppe","Teilnahme","Foto","Clubhaus","Hilfe","Helferdienst","Sponsor","Sorgeberechtigung"]} },
               { ref: id, kind: { in: ["Forderung", "Familie"] } },
               ...(member || sports || courts
                 ? [{ kind: { in: publicKinds } }]
@@ -523,11 +523,11 @@ export async function POST(req: NextRequest) {
           : "Platz angelegt. Freigabe über die Platzverwaltung.",
       );
     }
-    if (action === "Serie") {
-      if (!book || !starts || starts <= now || !minutes || !title)
+    if (action === "Serie" || action === "Platzpflege") {
+      if (!book || (action==="Platzpflege"&&!courts) || !starts || starts <= now || !minutes || !title)
         return invalid();
       const count = Number(b.count);
-      if (!Number.isInteger(count) || count < 2 || count > 26) return invalid();
+      if (!Number.isInteger(count) || count < (action==="Serie"?2:1) || count > 26) return invalid();
       const settings = await getSettings();
       try {
         await db.$transaction(
@@ -554,7 +554,7 @@ export async function POST(req: NextRequest) {
                   title,
                   startTime: parsed.start,
                   endTime: parsed.end,
-                  reason: "Trainingsserie",
+                  reason: action==="Serie"?"Trainingsserie":"Platzpflege",
                 },
               });
             }
@@ -568,7 +568,7 @@ export async function POST(req: NextRequest) {
         );
       }
       await log(ref);
-      return ok("Trainingsserie eingetragen.");
+      return ok("Zeiten gesperrt.");
     }
     return handleEntry();
     async function handleEntry(): Promise<Response> {

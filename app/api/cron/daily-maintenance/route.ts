@@ -1,4 +1,6 @@
-import {dailyOperations} from "@/lib/operations";
+import { clubDaily } from "@/lib/club-daily";
+import { prisma } from "@/lib/prisma";
+import { dailyOperations } from "@/lib/operations";
 import { leagueFeed } from "@/lib/league-feed";
 import { runDailyMaintenance } from "@/lib/maintenance";
 
@@ -10,12 +12,27 @@ export async function GET(request: Request) {
     return Response.json({ error: "Nicht autorisiert." }, { status: 401 });
   }
 
-  const [result, nuLigaResults, operations] = await Promise.all([
+  const [result, nuLigaResults, operations, life] = await Promise.all([
     runDailyMaintenance(),
+    clubDaily()
+      .then(() => true)
+      .catch(() => false),
     leagueFeed()
       .then((feed) => feed.scores.length)
       .catch(() => null),
-    dailyOperations().then(()=>true).catch(()=>false),
+    dailyOperations()
+      .then(() => true)
+      .catch(() => false),
   ]);
-  return Response.json({ ok: true, operations, nuLigaResults, ...result });
+  const ok = operations && life;
+  const value = { ok, time: new Date().toISOString() };
+  await prisma.clubRecord.upsert({
+    where: { kind_key: { kind: "monitor", key: "daily" } },
+    create: { kind: "monitor", key: "daily", value },
+    update: { value },
+  });
+  return Response.json(
+    { ok, operations, life, nuLigaResults, ...result },
+    { status: ok ? 200 : 500 },
+  );
 }

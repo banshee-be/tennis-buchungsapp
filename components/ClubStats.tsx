@@ -2,6 +2,9 @@
 import { useEffect, useState } from "react";
 type Stats = {
   year: number;
+  pending: number | null;
+  fulfillment: number | null;
+  daily?: { ok: boolean; time: string };
   series: Record<string, number[]>;
   hours: number[];
   heat: number[][];
@@ -41,6 +44,23 @@ export function ClubStats() {
     max = Math.max(1, ...values);
   return (
     <section className="club-panel">
+      <div className="club-row">
+        <strong>🟢 Datenbank erreichbar</strong>
+        <span>
+          {data.daily
+            ? (data.daily.ok &&
+              Date.now() - Date.parse(data.daily.time) < 36 * 3600000
+                ? "🟢"
+                : "🔴") +
+              " Tageslauf · " +
+              new Date(data.daily.time).toLocaleString("de-DE")
+            : "🟡 Erster Tagesbericht steht aus"}
+        </span>
+        {data.pending != null && <span>{data.pending} offene Freigaben</span>}
+        {data.fulfillment != null && (
+          <span>Arbeitsstunden aktuell · {data.fulfillment} % erfüllt</span>
+        )}
+      </div>
       <h2>Vereinsentwicklung · {data.year}</h2>
       <div className="club-row">
         <select
