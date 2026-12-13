@@ -1,6 +1,7 @@
 "use client";
 import {berlinNow} from "@/lib/day-view";
 import {courtQuote,type CourtOptions} from "@/lib/court-options";
+import {FreeTimes} from "./FreeTimes";
 import {CourtWeather} from "./CourtWeather";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -419,7 +420,8 @@ export function BookingBoard({initial}:{initial?:{date:string;time:string;court:
   const desktopDatePickerRef = useRef<HTMLDivElement>(null);
 
   const [sport,setSport]=useState("ALL");
-  const [players,setPlayers]=useState<string[]>([]),[people,setPeople]=useState<{id:string;name:string}[]>([]);
+  const [players,setPlayers]=useState<string[]>([]),[people,setPeople]=useState<{id:string;name:string;favorite?:boolean}[]>([]);
+  const [partnerQuery,findPartner]=useState(""),[favorites,setFavorites]=useState<number[]>([]);
   const [rackets,rent]=useState(0),[lighting,light]=useState(false);
   const displayDays = availabilities.map(d=>({...d,courts:d.courts.filter(c=>sport==="ALL"||c.sport===sport)}));
   const activeDay = availabilities[activeDayIndex] ?? availabilities[0] ?? null;
@@ -438,10 +440,10 @@ export function BookingBoard({initial}:{initial?:{date:string;time:string;court:
   const isVerifiedMember = user?.membershipType === "MEMBER" && user.membershipStatus === "VERIFIED";
   const isExternal = !isVerifiedMember;
   useEffect(()=>{
-    setPlayers([]);setPeople([]);rent(0);light(false);
+    setPlayers([]);setPeople([]);findPartner("");setFavorites([]);rent(0);light(false);
     if(!isVerifiedMember)return;
     const ctrl=new AbortController();
-    fetch("/api/club/players",{signal:ctrl.signal}).then(r=>r.ok?r.json():[]).then(setPeople).catch(()=>undefined);
+    fetch("/api/club/players?favorites=1",{signal:ctrl.signal}).then(r=>r.ok?r.json():null).then(d=>{if(d&&!ctrl.signal.aborted){setPeople(d.people);setFavorites(d.courts)}}).catch(()=>undefined);
     return ()=>ctrl.abort()
   },[user?.id,isVerifiedMember]);
   const selectedOrActiveDate = selection?.date ?? activeDay?.date ?? selectedDate;
@@ -835,7 +837,7 @@ export function BookingBoard({initial}:{initial?:{date:string;time:string;court:
           }
           setMessage("Kein freier Termin in der Ansicht.");
         }}>Nächster freier Termin</button>
-        {isVerifiedMember&&people.length>0&&<details><summary>Mitspieler ({players.length}/3)</summary>{people.map(p=><label key={p.id} style={{display:"block"}}><input type="checkbox" checked={players.includes(p.id)} disabled={players.length>=3&&!players.includes(p.id)} onChange={e=>setPlayers(e.target.checked?[...players,p.id]:players.filter(i=>i!==p.id))}/> {p.name}</label>)}</details>}
+        {isVerifiedMember&&people.length>0&&<details><summary>Mitspieler ({players.length}/3)</summary><input type="search" aria-label="Mitspieler suchen" placeholder="Name suchen" value={partnerQuery} onChange={e=>findPartner(e.target.value)}/>{people.filter(p=>players.includes(p.id)||p.name.toLowerCase().includes(partnerQuery.trim().toLowerCase())).map(p=><label key={p.id} style={{display:"block"}}><input type="checkbox" checked={players.includes(p.id)} disabled={players.length>=3&&!players.includes(p.id)} onChange={e=>setPlayers(e.target.checked?[...players,p.id]:players.filter(i=>i!==p.id))}/> {p.favorite?"★ ":""}{p.name}</label>)}<a href="/verein?bereich=Spielen">Spielpartner finden →</a></details>}
         {selectedCourt&&isExternal&&selectedCourt.rentalCents>0&&selectedCourt.racketStock!==0&&<label>Leihschläger · {euro(selectedCourt.rentalCents)} pro Stück<input type="number" min={0} max={Math.min(4,selectedCourt.racketStock??4)} value={rackets} onChange={e=>rent(Number(e.target.value))}/></label>}
         {selectedCourt&&isExternal&&selectedCourt.lightCents>0&&<label><input type="checkbox" checked={lighting} onChange={e=>light(e.target.checked)}/> Flutlicht · {euro(selectedCourt.lightCents)}</label>}
         {selectedCourt?.sport==="PADEL"&&!!selectedCourt.peakRate&&isExternal&&<small>Hauptzeit {selectedCourt.peakFrom}–{selectedCourt.peakTo} Uhr · {euro(selectedCourt.peakRate)}/h</small>}
@@ -978,6 +980,10 @@ export function BookingBoard({initial}:{initial?:{date:string;time:string;court:
           const d=addDays(today(),i);
           return <button type="button" key={d} aria-pressed={selectedDate===d} onClick={()=>{selectViewMode("day");chooseDate(d)}}><span>{i===0?"Heute":formatDate(d,{weekday:"short"})}</span><strong>{d.slice(-2)}</strong></button>
         })}</nav>
+        {!loading&&mobileDay&&<FreeTimes key={sport} day={mobileDay} duration={durationMinutes} member={isVerifiedMember} favorites={favorites} selected={selection} changeDuration={selectDuration} choose={(id,time)=>{
+          const c=mobileDay.courts.find(c=>c.id===id),slot=c?.slots.find(s=>s.time===time)
+          if(c&&slot)chooseSlot(mobileDay,c,slot)
+        }}/>}
         {!loading&&!activeDay?<div role="alert" className="loading-box">Kalender nicht verfügbar. <button onClick={()=>void loadAvailability()}>Erneut versuchen</button></div>:loading || !activeDay ? (
           <div className="loading-box">Verfügbarkeit wird geladen...</div>
         ) : (

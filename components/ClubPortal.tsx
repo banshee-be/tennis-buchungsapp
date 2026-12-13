@@ -157,7 +157,7 @@ export function ClubPortal() {
     refresh();
     window.addEventListener("session-changed", refresh);
     const area=new URLSearchParams(location.search).get("bereich");
-    if(area==="Vereinsleben"||area==="Profil"||area==="Zentrale"||area==="Termine"||area==="Verwaltung") select(area);
+    if(area==="Spielen"||area==="Vereinsleben"||area==="Profil"||area==="Zentrale"||area==="Termine"||area==="Verwaltung") select(area);
     const token = new URLSearchParams(location.search).get("check");
     if (token) {
       scan(token);

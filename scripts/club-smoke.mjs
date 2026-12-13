@@ -128,6 +128,12 @@ try {
       assert.equal((await call("operations")).people.length, 0);
       await call("club", { action: "Meldung", title: "Test" }, 403);
       await call("club", { action: "Ergebnis", title: "Test" }, 403);
+      const partner = club.people.find((p) => p.id !== club.s.id);
+      await call("club", { action: "Favorit", ref: partner.id });
+      await call("club", { action: "Lieblingsplatz", ref: "1" });
+      const preferred = await call("club/players?favorites=1");
+      assert.deepEqual(preferred.courts, [1]);
+      assert.equal(preferred.people[0].favorite, true);
       const booking = await call("bookings", {
         date: day,
         startTime: "12:00",

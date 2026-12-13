@@ -28,3 +28,36 @@ test("keine Vorschläge bei unterbrochenen Zeiträumen", () => {
   d.courts[0].slots[1].status = "blocked";
   expect(firstStarts(d, "2026-12-13T07:20:00")[0].time).toBe("09:00");
 });
+
+import { freeStarts } from "./day-view";
+test("Tagesliste prüft Dauer, Platzraster, Belegung und Spielzeit", () => {
+  const now = "2026-12-13T07:59:00";
+  expect(freeStarts(day, 60, now, "morning").map((s) => s.time)).toEqual([
+    "08:00",
+    "09:00",
+  ]);
+  expect(freeStarts(day, 90, now, "all")).toEqual([]);
+  expect(freeStarts(day, 60, now, "evening")).toEqual([]);
+  const d = structuredClone(day);
+  d.courts[0].slots[1].status = "booked";
+  expect(freeStarts(d, 120, now, "all")).toEqual([]);
+  expect(freeStarts(d, 60, "2026-12-13T09:00:00", "all")).toEqual([]);
+});
+test("Tageszeit wechselt um 12 und 17 Uhr", () => {
+  const courts = [
+    {
+      ...day.courts[0],
+      slotMinutes: 30,
+      slots: ["11:30", "12:00", "16:30", "17:00"].map((time) => ({
+        time,
+        status: "free",
+      })),
+    },
+  ];
+  const times = (p: string) =>
+    freeStarts({ ...day, courts }, 30, "2026-12-13T10:00:00", p).map(
+      (s) => s.time,
+    );
+  expect(times("afternoon")).toEqual(["12:00", "16:30"]);
+  expect(times("evening")).toEqual(["17:00"]);
+});

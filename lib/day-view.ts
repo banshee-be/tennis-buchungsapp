@@ -43,3 +43,47 @@ export function firstStarts(day: Day, now: string) {
     })
     .sort((a, b) => a.time.localeCompare(b.time));
 }
+
+export function freeStarts<T extends Day["courts"][number]>(
+  day: Day & { courts: T[] },
+  duration: number,
+  now: string,
+  period: string,
+) {
+  const step = day.settings.slotDurationMinutes,
+    count = duration / step;
+  if (
+    !Number.isInteger(count) ||
+    count < 1 ||
+    duration > day.settings.maxBookingDurationMinutes
+  )
+    return [];
+  return (day.courts as T[])
+    .flatMap((court) => {
+      const unit = court.slotMinutes || step;
+      if (duration % unit) return [];
+      return court.slots.flatMap(({ time }, i) => {
+        const hour = Number(time.slice(0, 2));
+        if (
+          period !== "all" &&
+          period !==
+            (hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening")
+        )
+          return [];
+        if (
+          day.date + "T" + time + ":00" <= now ||
+          (i * step) % unit ||
+          i + count > court.slots.length
+        )
+          return [];
+        if (
+          !court.slots
+            .slice(i, i + count)
+            .every((slot) => slot.status === "free")
+        )
+          return [];
+        return [{ court, time }];
+      });
+    })
+    .sort((a, b) => a.time.localeCompare(b.time));
+}
