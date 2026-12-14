@@ -1,3 +1,5 @@
+import {repeatDate} from "@/lib/games";
+import {localClock} from "@/lib/club";
 import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import {
@@ -47,7 +49,7 @@ export async function GET() {
                 ? null
                 : "Stornierung nicht mehr möglich.";
 
-        return { ...serialized, canMove:canCancel&&isVerifiedMember(session)&&booking.paymentStatus==="NOT_REQUIRED"&&!booking.checkedInAt&&!booking.totalAmountCents, canCancel, cancellationUnavailableReason };
+        return { ...serialized, canManageGame:isVerifiedMember(session)&&booking.paymentStatus==="NOT_REQUIRED"&&!booking.totalAmountCents&&!booking.archivedAt, canMove:canCancel&&isVerifiedMember(session)&&booking.paymentStatus==="NOT_REQUIRED"&&!booking.checkedInAt&&!booking.totalAmountCents, canCancel, cancellationUnavailableReason };
       })
     });
   });
@@ -57,7 +59,7 @@ export async function POST(request: NextRequest) {
   return handleRoute(async () => {
     const session = await requireSession();
     const body = (await request.json().catch(() => null)) as
-      | { courtId?: number; date?: string; startTime?: string; durationMinutes?: number; players?:string[]; rackets?:number; lighting?:boolean }
+      | { repeatId?:string;courtId?: number; date?: string; startTime?: string; durationMinutes?: number; players?:string[]; rackets?:number; lighting?:boolean }
       | null;
 
     if (!body?.courtId || !body.date || !body.startTime || !body.durationMinutes) {
@@ -80,6 +82,13 @@ export async function POST(request: NextRequest) {
     }
 
     const isMember = isVerifiedMember(user);
+    if(body.repeatId!==undefined){
+      if(!isMember||typeof body.repeatId!=="string")return jsonError("Nur eigene Mitgliederbuchungen sind wiederholbar.",403)
+      if(body.players?.length||body.lighting||body.rackets||!Number.isInteger(body.courtId))return jsonError("Wiederholung nur ohne Mitspieler und Extras möglich.")
+      const source=await prisma.booking.findFirst({where:{id:body.repeatId,userId:user.id,courtId:body.courtId,durationMinutes:parsed.durationMinutes,status:"CONFIRMED",paymentStatus:"NOT_REQUIRED",archivedAt:null,totalAmountCents:0}})
+      if(!source||source.startTime.toISOString().slice(11,16)!==body.startTime||repeatDate(source.startTime.toISOString(),localClock().toISOString())!==body.date)return jsonError("Termin hat sich geändert. Bitte neu laden.",409)
+      if(await prisma.booking.findFirst({where:{status:"CONFIRMED",startTime:{lt:parsed.end},endTime:{gt:parsed.start},OR:[{userId:user.id},{players:{has:user.id}}]},select:{id:true}}))return jsonError("Zu dieser Zeit spielst du bereits.",409)
+    }
     const court=await prisma.court.findUnique({where:{id:Number(body.courtId)}});
     if(!court)return jsonError("Platz nicht gefunden.");
     const players=body.players??[];

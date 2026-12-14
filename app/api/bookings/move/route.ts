@@ -1,3 +1,4 @@
+import type { Game } from "@/lib/games";
 import { after } from "next/server";
 import { z } from "zod";
 import { requireSession, isVerifiedMember } from "@/lib/session";
@@ -74,6 +75,11 @@ export async function POST(request: Request) {
             throw Error();
           await releaseExpiredPendingBookings(tx);
           await assertCourtCanBeBooked(tx, b.courtId, p.start, p.end, b.id);
+          const match = await tx.clubRecord.findUnique({
+            where: { kind_key: { kind: "game", key: b.id } },
+          });
+          const joined = (match?.value as Game | undefined)?.joined ?? [];
+          if (match) await tx.clubRecord.delete({ where: { id: match.id } });
           await tx.bookingSlot.deleteMany({ where: { bookingId: b.id } });
           await tx.booking.update({
             where: { id: b.id, updatedAt: row.updatedAt },
@@ -81,6 +87,7 @@ export async function POST(request: Request) {
               courtId: b.courtId,
               startTime: p.start,
               endTime: p.end,
+              players: row.players.filter((pid) => !joined.includes(pid)),
               reminderEmailSentAt: null,
             },
           });

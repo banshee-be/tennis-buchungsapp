@@ -9,6 +9,7 @@ type Row = {
   durationMinutes: number;
   court?: { name: string; sport?: string };
   canMove?: boolean;
+  canManageGame?: boolean;
 };
 export function BookingTools({
   b,
@@ -56,7 +57,7 @@ export function BookingTools({
           date.split("-").reverse().join(".") +
           " um " +
           startTime +
-          " Uhr umbuchen? Bitte informiere deine Mitspieler.",
+          " Uhr umbuchen? Das offene Spiel, seine Einladungen und Zusagen entfallen. Bitte informiere deine Mitspieler.",
       )
     )
       return;
@@ -106,8 +107,13 @@ export function BookingTools({
             }
           }}
         >
-          Einladen
+          Einladung teilen
         </button>
+        {b.canManageGame && (
+          <a href={"/verein?bereich=Spielen&spiel=" + encodeURIComponent(b.id)}>
+            Spiel öffnen oder einladen →
+          </a>
+        )}
         {b.canMove && (
           <button
             aria-expanded={!!date}

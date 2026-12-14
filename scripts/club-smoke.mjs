@@ -35,7 +35,9 @@ try {
       },
     });
   await client.court.create({ data: { name: "Platz A" } });
-  await client.settings.create({ data: { id: "default" } });
+  await client.settings.create({
+    data: { id: "default", maxAdvanceBookingDaysMember: 21 },
+  });
   await client.registryReview.create({
     data: {
       name: "Test Name",
@@ -99,6 +101,7 @@ try {
     cookie = r.headers.get("set-cookie")?.split(";")[0] ?? cookie;
     return data;
   }
+  let userCookie;
   for (const role of ["user", "admin"]) {
     cookie = "";
     await call("auth/login", { email: role + "@example.invalid", password });
@@ -128,6 +131,7 @@ try {
       assert.equal((await call("operations")).people.length, 0);
       await call("club", { action: "Meldung", title: "Test" }, 403);
       await call("club", { action: "Ergebnis", title: "Test" }, 403);
+      userCookie = cookie;
       const partner = club.people.find((p) => p.id !== club.s.id);
       await call("club", { action: "Favorit", ref: partner.id });
       await call("club", { action: "Lieblingsplatz", ref: "1" });
@@ -262,6 +266,61 @@ try {
       const home = await call("club/home");
       assert.equal(home.events[0].title, "Pflege");
       const adminCookie = cookie;
+      const profileSettings = {
+        action: "profile",
+        visible: true,
+        ranked: true,
+        level: 2,
+        times: [0, 1],
+        goal: 12,
+      };
+      await call("club/games", profileSettings);
+      cookie = userCookie;
+      await call("club/games", profileSettings);
+      assert.equal((await call("club/games")).partners.length, 1);
+      const created = await call("bookings", {
+        date: day,
+        startTime: "10:00",
+        durationMinutes: 60,
+        courtId: 1,
+      });
+      const match = (await call("club/games")).matches.find(
+        (m) => m.id === created.booking.id,
+      );
+      const ref = { id: match.id, stamp: match.stamp };
+      await call("club/games", { action: "open", ...ref, size: 2 });
+      await call("club/games", { action: "invite", ...ref, target: club.s.id });
+      cookie = adminCookie;
+      assert.equal((await call("club")).invitations, 1);
+      assert.equal(
+        (await call("club/games")).matches.find((m) => m.id === ref.id).invited,
+        true,
+      );
+      await call("club/games", { action: "open", ...ref }, 409);
+      await call("club/games", { action: "accept", ...ref });
+      assert.equal((await call("club")).invitations, 0);
+      await call("club/games", { action: "accept", ...ref }, 409);
+      await call("club/games", { action: "leave", ...ref });
+      await call("club/games", { action: "join", ...ref });
+      cookie = userCookie;
+      const nextDay = new Date(Date.parse(day) + 7 * 86400000)
+        .toISOString()
+        .slice(0, 10);
+      const again = {
+        repeatId: ref.id,
+        date: nextDay,
+        startTime: "10:00",
+        durationMinutes: 60,
+        courtId: 1,
+      };
+      const repeated = await call("bookings", again);
+      assert.equal(repeated.booking.players.length, 0);
+      await call("bookings", again, 409);
+      await call("club/games", { action: "delete" });
+      cookie = adminCookie;
+      assert.equal((await call("club/games")).partners.length, 0);
+      await call("bookings", again, 409);
+      console.log("Matches, invitations, repeat and privacy OK");
       cookie = "";
       const guest = await call("club/home");
       assert.equal(guest.next, null);

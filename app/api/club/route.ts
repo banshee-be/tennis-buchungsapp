@@ -1,3 +1,4 @@
+import type {Game} from "@/lib/games";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { prisma as db } from "@/lib/prisma";
@@ -240,6 +241,8 @@ export async function GET(req: NextRequest) {
             })
           : [],
       ]);
+    const pendingGames=member?(await db.clubRecord.findMany({where:{kind:"game",value:{path:["pending"],array_contains:[id]}},select:{key:true,value:true}})).filter(x=>(x.value as Game).pending.includes(id)):[]
+    const invitations=pendingGames.length?await db.booking.count({where:{id:{in:pendingGames.map(r=>r.key)},status:"CONFIRMED",startTime:{gt:now},archivedAt:null,paymentStatus:"NOT_REQUIRED",user:active}}):0
     const card = member
       ? await QRCode.toDataURL(
           req.nextUrl.origin + "/verein?check=" + id + "." + cardCode(id),
@@ -256,7 +259,7 @@ export async function GET(req: NextRequest) {
         matches,
         places,
         attendance,
-        card,
+        card,invitations,
         member,
       },
       { headers: { "Cache-Control": "private, no-store" } },

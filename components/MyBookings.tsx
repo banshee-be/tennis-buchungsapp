@@ -2,11 +2,15 @@
 
 import { useEffect, useState } from "react";
 
+import { repeatDate } from "@/lib/games";
+import { berlinNow } from "@/lib/day-view";
 import { BookingTools } from "./BookingTools";
 type Booking = {
   updatedAt: string;
   durationMinutes: number;
   canMove: boolean;
+  courtId: number;
+  canManageGame: boolean;
   id: string;
   startTime: string;
   endTime: string;
@@ -43,6 +47,36 @@ export function MyBookings() {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
 
+  const [repeating, setRepeating] = useState(false);
+  async function repeat(b: Booking, date: string) {
+    if (repeating) return;
+    setRepeating(true);
+    try {
+      const response = await fetch("/api/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          repeatId: b.id,
+          date,
+          startTime: b.startTime.slice(11, 16),
+          courtId: b.courtId,
+          durationMinutes: b.durationMinutes,
+        }),
+      });
+      const d = await response.json();
+      if (!response.ok) {
+        setMessage(d.error || "Termin nicht verfügbar.");
+        return;
+      }
+      setMessage("Erneut gebucht · " + formatDateRange(d.booking));
+      await loadBookings();
+    } catch {
+      setMessage("Bitte vor einem weiteren Versuch deine Buchungen neu laden.");
+    } finally {
+      setRepeating(false);
+      window.scrollTo(0, 0);
+    }
+  }
   async function loadBookings() {
     setBookings([]);
     setLoading(true);
@@ -87,7 +121,10 @@ export function MyBookings() {
       {message ? (
         <p
           className={
-            message.includes("storniert") ? "form-success" : "form-error"
+            message.includes("storniert") ||
+            message.startsWith("Erneut gebucht")
+              ? "form-success"
+              : "form-error"
           }
         >
           {message}
@@ -115,6 +152,23 @@ export function MyBookings() {
                   ? "nicht erforderlich"
                   : booking.paymentStatus}
               </small>
+              {booking.status === "CONFIRMED" && booking.canManageGame && (
+                <div className="club-row">
+                  <button
+                    disabled={repeating}
+                    onClick={(e) => repeat(booking, e.currentTarget.value)}
+                    value={repeatDate(booking.startTime, berlinNow())}
+                  >
+                    Erneut buchen ·{" "}
+                    {repeatDate(booking.startTime, berlinNow())
+                      .split("-")
+                      .reverse()
+                      .join(".")}{" "}
+                    · {booking.startTime.slice(11, 16)} Uhr
+                  </button>
+                  <small>Kostenfrei · ohne Mitspieler</small>
+                </div>
+              )}
               {booking.status === "CONFIRMED" && (
                 <BookingTools b={booking} reload={loadBookings} />
               )}

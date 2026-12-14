@@ -3,6 +3,35 @@ import { localClock } from "./club";
 import { verified } from "./operations";
 import { sendClubMail } from "./email";
 export async function clubDaily() {
+  const records = await db.clubRecord.findMany({
+    where: { kind: { in: ["game", "playProfile"] } },
+    select: { id: true, kind: true, key: true },
+  });
+  if (records.length) {
+    const games = await db.booking.findMany({
+      where: {
+        id: { in: records.filter((r) => r.kind === "game").map((r) => r.key) },
+        endTime: { gt: localClock() },
+        status: "CONFIRMED",
+      },
+      select: { id: true },
+    });
+    const members = await db.user.findMany({
+      where: {
+        ...verified,
+        id: {
+          in: records.filter((r) => r.kind === "playProfile").map((r) => r.key),
+        },
+      },
+      select: { id: true },
+    });
+    const live = new Set([...games, ...members].map((x) => x.id));
+    await db.clubRecord.deleteMany({
+      where: {
+        id: { in: records.filter((r) => !live.has(r.key)).map((r) => r.id) },
+      },
+    });
+  }
   const today = localClock().toISOString().slice(0, 10);
   await db.clubRecord.deleteMany({
     where: {

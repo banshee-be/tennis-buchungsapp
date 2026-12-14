@@ -1,4 +1,5 @@
 "use client";
+import {GameHub} from "./GameHub";
 import {Life} from "./Life";
 import {AccountTools} from "./AccountTools";
 import {Operations} from "./Operations";
@@ -52,7 +53,7 @@ type Booking = {
 type Data = {
   s: Person & { permissions: string[]; memberNumber: string | null };
   member: boolean;
-  card: string;
+  card: string;invitations:number;
   places: Place[];
   matches: {
     id: string;
@@ -453,6 +454,7 @@ export function ClubPortal() {
               "Hallo, " + s.name,
               <>
                 <Link href="/buchen">Platz buchen →</Link>
+                {member&&<p><button onClick={()=>select("Spielen")}>{data.invitations?data.invitations+" neue Spieleinladung"+(data.invitations===1?"":"en"):"Offene Spiele und Einladungen"} →</button></p>}
                 {bookings.length === 0 && <p>Du hast aktuell keine Buchung.</p>}
                 {bookings.map((b) => (
                   <article key={b.id}>
@@ -698,6 +700,7 @@ export function ClubPortal() {
         )}
         {tab === "Spielen" && member && (
           <>
+            <GameHub id={s.id} people={people} reload={reload} key={s.id}/>
             {section(
               "Favoriten",
               <>

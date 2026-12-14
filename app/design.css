@@ -731,3 +731,12 @@ body {
     margin-inline: 9px;
   }
 }
+
+.game-hub{display:grid;grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr));align-items:start;gap:18px;min-width:0}
+.game-hub .club-status{position:sticky;top:76px;grid-column:1/-1;z-index:5;display:flex;justify-content:space-between;align-items:center}
+.game-hub .club-status button{background:transparent;color:inherit;border:0;font-size:1.4rem;cursor:pointer}
+.game-hub fieldset{border:1px solid #d6e4da;min-width:0;border-radius:12px}
+.game-hub label:has(input[type=checkbox]){display:flex;align-items:center;gap:10px;cursor:pointer}
+.game-hub progress{width:100%;height:18px;accent-color:#175839}
+.game-hub .game-award{padding:7px 12px;color:#11452c;background:#def6c6;border-radius:18px;font-weight:650;margin-top:8px}
+.game-hub .club-panel>div>h2{margin:0 auto 0 0}

@@ -1,3 +1,4 @@
+import type {Game} from "@/lib/games";
 import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import {
@@ -82,9 +83,19 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
           await tx.bookingSlot.deleteMany({ where: { bookingId: id } });
         }
 
+        let players:string[]|undefined
+        if(parsed&&(courtId!==existing.courtId||+parsed.start!==+existing.startTime||+parsed.end!==+existing.endTime)){
+          const game=await tx.clubRecord.findUnique({where:{kind_key:{kind:"game",key:id}}})
+          if(game){
+            const joined=(game.value as Game).joined
+            players=existing.players.filter(pid=>!joined.includes(pid))
+            await tx.clubRecord.delete({where:{id:game.id}})
+          }
+        }
         const updated = await tx.booking.update({
-          where: { id },
+          where: { id,updatedAt:existing.updatedAt },
           data: {
+            players,
             courtId: parsed ? courtId : undefined,
             startTime: parsed?.start,
             endTime: parsed?.end,
